@@ -16,7 +16,7 @@ use App\Services\HolidayService;
 
 class PresensiController extends Controller
 {
-    protected $holidayService;
+    protected HolidayService $holidayService;
 
     public function __construct(HolidayService $holidayService)
     {
@@ -36,7 +36,7 @@ class PresensiController extends Controller
         ]);
     }
 
-    private function calculateDistanceInMeters($lat1, $lon1, $lat2, $lon2): float {
+    private function calculateDistanceInMeters(float|string $lat1, float|string $lon1, float|string $lat2, float|string $lon2): float {
         $earthRadius = 6371000; // Radius bumi dalam meter
         
         $lat1 = deg2rad((float)$lat1);
@@ -53,7 +53,7 @@ class PresensiController extends Controller
         return round($angle * $earthRadius);
     }
 
-    private function calculateDistance($lat1, $lon1, $lat2, $lon2) {
+    private function calculateDistance(float|string $lat1, float|string $lon1, float|string $lat2, float|string $lon2): float {
         return $this->calculateDistanceInMeters($lat1, $lon1, $lat2, $lon2) / 1000;
     }
 
@@ -98,7 +98,7 @@ class PresensiController extends Controller
                 ->whereDate('timestamp_checkin', Carbon::today())->first()
         ], 200);
     }
-    public function update(Request $request, $id)
+    public function update(Request $request, string|int $id)
     {
         $presensi = Presensi::findOrFail($id);
 
@@ -136,7 +136,7 @@ class PresensiController extends Controller
         ], 200);
     }
 
-    public function destroy(Request $request, $id)
+    public function destroy(Request $request, string|int $id)
     {
         $presensi = Presensi::findOrFail($id);
 

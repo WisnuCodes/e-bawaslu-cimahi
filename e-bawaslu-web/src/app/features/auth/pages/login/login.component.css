@@ -67,8 +67,8 @@
   border-radius: 6px;
   outline: none;
   cursor: pointer;
-  appearance: none;
   -webkit-appearance: none;
+  appearance: none;
   transition: all 150ms ease;
 }
 
