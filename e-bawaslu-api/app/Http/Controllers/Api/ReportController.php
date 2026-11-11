@@ -7,6 +7,8 @@ use Illuminate\Http\Request;
 use Barryvdh\DomPDF\Facade\Pdf;
 use App\Models\Presensi;
 use App\Models\Worklog;
+use App\Models\User;
+use Carbon\Carbon;
 
 class ReportController extends Controller
 {
@@ -40,31 +42,73 @@ class ReportController extends Controller
             $title = "Laporan Rekapitulasi Worklog Harian";
         }
 
-        // Generate HTML sederhana untuk PDF
+        // Data pimpinan untuk blok tanda tangan resmi
+        $bulanIndo = [
+            1 => 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+            'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
+        ];
+        $now = Carbon::now();
+        $tanggalCetak = $now->format('d') . ' ' . $bulanIndo[(int)$now->format('m')] . ' ' . $now->format('Y');
+
+        $ketuaUser = User::where('role', 'like', '%Ketua%')->first();
+        $namaKetua = $ketuaUser ? ($ketuaUser->name ?: $ketuaUser->username) : 'FATHIR RIZKA LATIF, S.H.';
+
+        $kasekUser = User::where('role', 'like', '%Sekretariat%')->first();
+        $namaKasek = $kasekUser ? ($kasekUser->name ?: $kasekUser->username) : 'SETA DEWANUR NUGROHO, S.STP., M.Si.';
+
+        // Generate HTML untuk PDF
         $html = "
             <html>
                 <head>
                     <style>
-                        body { font-family: sans-serif; position: relative; }
-                        table { width: 100%; border-collapse: collapse; margin-top: 20px; }
-                        th, td { border: 1px solid #000; padding: 8px; text-align: left; }
-                        h2 { text-align: center; }
+                        body { font-family: sans-serif; position: relative; font-size: 12px; color: #111; }
+                        h2 { text-align: center; margin-bottom: 4px; font-size: 16px; text-transform: uppercase; }
+                        .periode { text-align: center; margin-top: 0; margin-bottom: 18px; font-size: 12px; color: #333; }
+                        table.report-table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+                        table.report-table th, table.report-table td { border: 1px solid #333; padding: 6px 8px; text-align: left; font-size: 11px; }
+                        table.report-table th { background-color: #f2f2f2; font-weight: bold; }
                         .watermark {
                             position: absolute;
-                            top: 40%;
-                            left: 20%;
-                            font-size: 50px;
-                            color: rgba(200, 200, 200, 0.3);
+                            top: 35%;
+                            left: 15%;
+                            font-size: 45px;
+                            color: rgba(200, 200, 200, 0.25);
                             transform: rotate(-45deg);
                             z-index: -1;
+                            text-align: center;
+                            line-height: 1.3;
+                        }
+                        .ttd-wrapper {
+                            margin-top: 35px;
+                            width: 100%;
+                            page-break-inside: avoid;
+                        }
+                        table.ttd-table {
+                            width: 100%;
+                            border-collapse: collapse;
+                            border: none;
+                        }
+                        table.ttd-table td {
+                            border: none !important;
+                            padding: 0 10px;
+                            text-align: center;
+                            vertical-align: top;
+                            font-size: 12px;
+                        }
+                        .ttd-space {
+                            height: 65px;
+                        }
+                        .ttd-name {
+                            font-weight: bold;
+                            text-decoration: underline;
                         }
                     </style>
                 </head>
                 <body>
                     <div class='watermark'>DOKUMEN RAHASIA BAWASLU<br>DIUNDUH OLEH: {$request->user()->username}</div>
                     <h2>{$title}</h2>
-                    <p>Periode: {$request->start_date} s.d. {$request->end_date}</p>
-                    <table>
+                    <p class='periode'>Periode: {$request->start_date} s.d. {$request->end_date}</p>
+                    <table class='report-table'>
                         <thead>
                             <tr>
                                 <th>Username</th>
@@ -116,7 +160,33 @@ class ReportController extends Controller
             $html .= "</tr>";
         }
 
-        $html .= "</tbody></table></body></html>";
+        $html .= "</tbody></table>";
+
+        // Blok Tanda Tangan Resmi
+        $html .= "
+            <div class='ttd-wrapper'>
+                <table class='ttd-table'>
+                    <tr>
+                        <td style='width: 50%;'>
+                            <p style='margin: 0;'>Mengetahui,</p>
+                            <p style='margin: 3px 0 0 0; font-weight: bold;'>Koordinator Sekretariat</p>
+                            <p style='margin: 0 0 10px 0;'>Bawaslu Kota Cimahi</p>
+                            <div class='ttd-space'></div>
+                            <p class='ttd-name' style='margin: 0;'>{$namaKasek}</p>
+                            <p style='margin: 2px 0 0 0; font-size: 11px; color: #444;'>Koordinator Sekretariat</p>
+                        </td>
+                        <td style='width: 50%;'>
+                            <p style='margin: 0;'>Cimahi, {$tanggalCetak}</p>
+                            <p style='margin: 3px 0 0 0; font-weight: bold;'>Ketua Bawaslu Kota Cimahi</p>
+                            <p style='margin: 0 0 10px 0;'>&nbsp;</p>
+                            <div class='ttd-space'></div>
+                            <p class='ttd-name' style='margin: 0;'>{$namaKetua}</p>
+                            <p style='margin: 2px 0 0 0; font-size: 11px; color: #444;'>Ketua Komisioner</p>
+                        </td>
+                    </tr>
+                </table>
+            </div>
+        </body></html>";
 
         $pdf = Pdf::loadHTML($html);
 
