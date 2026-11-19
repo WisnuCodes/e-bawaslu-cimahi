@@ -13,15 +13,10 @@ use App\Services\FonnteService;
 
 class AuthController extends Controller
 {
-    /**
-     * MOCK: Redirect to Keycloak SSO
-     */
+    // Tahap 1 Login: Verifikasi kredensial (email/username + password) dan pengiriman kode OTP MFA
     public function login(Request $request)
     {
-        // Dalam skenario nyata, ini akan me-redirect ke Keycloak login page
-        // return redirect()->away('https://keycloak.bawaslu.go.id/auth/...');
-
-        // Menerima kredensial dasar (email atau username) dan mengembalikan OTP requirement
+        // Validasi input kredensial dasar
         $request->validate([
             'email' => 'required|string',
             'password' => 'required',
@@ -29,11 +24,12 @@ class AuthController extends Controller
 
         $identifier = trim($request->email ?? $request->username ?? '');
 
-        // Dukung pencarian case-insensitive pada kolom email atau username
+        // Pencarian user secara case-insensitive berdasarkan email atau username
         $user = User::whereRaw('LOWER(email) = ?', [strtolower($identifier)])
             ->orWhereRaw('LOWER(username) = ?', [strtolower($identifier)])
             ->first();
 
+        // Validasi kecocokan password hash
         if (! $user || ! Hash::check($request->password, $user->password_hash)) {
             return response()->json([
                 'success' => false,
@@ -41,6 +37,7 @@ class AuthController extends Controller
             ], 401);
         }
 
+        // Cek status keaktifan akun user
         if (isset($user->status_aktif) && !$user->status_aktif) {
             return response()->json([
                 'success' => false,
@@ -48,7 +45,7 @@ class AuthController extends Controller
             ], 403);
         }
 
-        // Generate Real OTP
+        // Buat 6 digit kode OTP baru dan set waktu kedaluwarsa 5 menit ke depan
         $otpCode = (string) rand(100000, 999999);
         $user->otp_code = $otpCode;
         $user->otp_expires_at = Carbon::now()->addMinutes(5);
@@ -56,7 +53,7 @@ class AuthController extends Controller
 
         Log::info("OTP untuk user {$user->email} adalah: {$otpCode}");
 
-        // Send OTP via Fonnte WhatsApp Service
+        // Kirim kode OTP via WhatsApp menggunakan Fonnte Gateway jika nomor WhatsApp terdaftar
         if ($user->whatsapp_number) {
             $fonnte = app(FonnteService::class);
             if ($fonnte->isConfigured()) {
@@ -74,11 +71,10 @@ class AuthController extends Controller
         ], 200);
     }
 
-    /**
-     * MOCK: Verify OTP and Generate JWT (Sanctum Token)
-     */
+    // Tahap 2 Login: Verifikasi kode OTP MFA dan penerbitan token JWT
     public function verifyMfa(Request $request)
     {
+        // Validasi input ID user dan format 6-digit OTP
         $request->validate([
             'user_id' => 'required|uuid',
             'otp' => 'required|digits:6',
@@ -86,7 +82,7 @@ class AuthController extends Controller
 
         $user = User::findOrFail($request->user_id);
 
-        // Validasi OTP
+        // Validasi kesesuaian kode OTP
         if (!$user->otp_code || $request->otp !== $user->otp_code) {
             return response()->json([
                 'success' => false,
@@ -94,6 +90,7 @@ class AuthController extends Controller
             ], 401);
         }
 
+        // Cek apakah waktu berlaku OTP sudah kedaluwarsa (expired)
         if (Carbon::now()->isAfter($user->otp_expires_at)) {
             return response()->json([
                 'success' => false,
@@ -101,14 +98,17 @@ class AuthController extends Controller
             ], 401);
         }
 
-        // Hapus OTP setelah berhasil
+        // Bersihkan OTP dari database setelah berhasil diverifikasi
         $user->otp_code = null;
         $user->otp_expires_at = null;
         $user->save();
 
-        // Menerbitkan token JWT
-        $token = auth('api')->tokenById($user->user_id);
+        // Terbitkan token JWT menggunakan Tymon JWT Guard
+        /** @var \Tymon\JWTAuth\JWTGuard $jwtGuard */
+        $jwtGuard = auth('api');
+        $token = $jwtGuard->tokenById($user->user_id);
 
+        // Simpan token JWT di HTTP-Only Cookie untuk keamanan dari serangan XSS
         $cookie = cookie('jwt_token', $token, env('JWT_TTL', 1440), '/', null, env('APP_ENV') === 'production', true, false, 'Lax');
 
         return response()->json([
@@ -116,16 +116,21 @@ class AuthController extends Controller
             'message' => 'MFA Terverifikasi. Login berhasil.',
             'data' => [
                 'user' => $user,
-                'access_token' => $token, // Tetap dikirim sebagai fallback
+                'access_token' => $token, // Tetap dikirim sebagai fallback Authorization header
                 'token_type' => 'Bearer'
             ]
         ], 200)->cookie($cookie);
     }
 
+    // Mengakhiri sesi login (Logout) dan mencabut token JWT
     public function logout(Request $request)
     {
-        auth('api')->logout();
+        // Invalidate token JWT saat ini
+        /** @var \Tymon\JWTAuth\JWTGuard $jwtGuard */
+        $jwtGuard = auth('api');
+        $jwtGuard->logout();
         
+        // Hapus cookie token JWT di browser client
         $cookie = \Illuminate\Support\Facades\Cookie::forget('jwt_token');
 
         return response()->json([

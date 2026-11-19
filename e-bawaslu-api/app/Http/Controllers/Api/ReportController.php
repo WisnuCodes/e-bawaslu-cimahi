@@ -12,11 +12,10 @@ use Carbon\Carbon;
 
 class ReportController extends Controller
 {
-    /**
-     * Ekspor Laporan Rekapitulasi ke PDF
-     */
+    // Mengekspor laporan rekapitulasi (Presensi atau Worklog) ke format PDF resmi
     public function exportPdf(Request $request)
     {
+        // Validasi jenis laporan dan rentang tanggal filter
         $request->validate([
             'tipe_laporan' => 'required|in:presensi,worklog',
             'start_date' => 'required|date',
@@ -26,6 +25,7 @@ class ReportController extends Controller
         $data = [];
         $title = '';
 
+        // Ambil data presensi jika laporan yang diminta adalah rekap presensi
         if ($request->tipe_laporan === 'presensi') {
             $data = Presensi::join('users', 'presensi_wfh.user_id', '=', 'users.user_id')
                             ->select('presensi_wfh.*', 'users.username')
@@ -34,6 +34,7 @@ class ReportController extends Controller
                             ->orderBy('timestamp_checkin', 'asc')
                             ->get();
             $title = "Laporan Rekapitulasi Presensi Pegawai";
+        // Ambil data worklog jika laporan yang diminta adalah rekap aktivitas harian
         } elseif ($request->tipe_laporan === 'worklog') {
             $data = Worklog::join('users', 'daily_worklog.user_id', '=', 'users.user_id')
                            ->select('daily_worklog.*', 'users.username')
@@ -44,12 +45,13 @@ class ReportController extends Controller
             $title = "Laporan Rekapitulasi Worklog Harian";
         }
 
-        // Data pimpinan untuk blok tanda tangan resmi
+        // Format nama bulan dalam Bahasa Indonesia untuk tanda tangan dan kop dokumen
         $bulanIndo = [
             1 => 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
             'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
         ];
         
+        // Helper konversi tanggal standar ke format tanggal resmi Indonesia (contoh: 17 Agustus 2024)
         $formatTglIndo = function ($tglStr) use ($bulanIndo) {
             if (!$tglStr) return '-';
             $c = Carbon::parse($tglStr);
@@ -61,13 +63,14 @@ class ReportController extends Controller
         $startDateFormatted = $formatTglIndo($request->start_date);
         $endDateFormatted = $formatTglIndo($request->end_date);
 
+        // Ambil identitas pejabat pimpinan (Ketua & Koordinator Sekretariat) untuk lembar pengesahan
         $ketuaUser = User::where('role', 'like', '%Ketua%')->first();
         $namaKetua = $ketuaUser ? ($ketuaUser->name ?: $ketuaUser->username) : 'FATHIR RIZKA LATIF, S.H.';
 
         $kasekUser = User::where('role', 'like', '%Sekretariat%')->first();
         $namaKasek = $kasekUser ? ($kasekUser->name ?: $kasekUser->username) : 'SETA DEWANUR NUGROHO, S.STP., M.Si.';
 
-        // Logo resmi Bawaslu Kota Cimahi
+        // Load logo resmi Bawaslu Kota Cimahi ke format Base64 untuk disematkan di header PDF
         $logoPath = resource_path('images/logo-bawaslu-cimahi.png');
         if (!file_exists($logoPath)) {
             $logoPath = resource_path('images/icon_bawaslu.jpg');
@@ -80,7 +83,7 @@ class ReportController extends Controller
         $userPengunduh = strtoupper($request->user()->name ?: $request->user()->username);
         $totalData = count($data);
 
-        // Generate HTML untuk PDF
+        // Render struktur template HTML dokumen PDF resmi
         $html = "
 <!DOCTYPE html>
 <html>

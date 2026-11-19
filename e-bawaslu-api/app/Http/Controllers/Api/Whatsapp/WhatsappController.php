@@ -9,6 +9,7 @@ use Illuminate\Http\JsonResponse;
 
 class WhatsappController extends Controller
 {
+    // Service gateway WhatsApp menggunakan provider Fonnte API
     protected FonnteService $fonnte;
 
     public function __construct(FonnteService $fonnte)
@@ -16,14 +17,10 @@ class WhatsappController extends Controller
         $this->fonnte = $fonnte;
     }
 
-    /**
-     * Kirim pesan teks via WhatsApp
-     *
-     * POST /api/whatsapp/send
-     * Body: { "target": "08xxx", "message": "Halo..." }
-     */
+    // Mengirim pesan teks tunggal via WhatsApp (mendukung delay dan jadwal kirim)
     public function send(Request $request): JsonResponse
     {
+        // Validasi nomor tujuan dan pesan teks (maksimal 5000 karakter)
         $request->validate([
             'target' => 'required|string',
             'message' => 'required|string|max:5000',
@@ -33,6 +30,7 @@ class WhatsappController extends Controller
 
         $options = $request->only(['delay', 'schedule', 'typing']);
 
+        // Eksekusi pengiriman pesan melalui FonnteService
         $result = $this->fonnte->sendMessage(
             $request->target,
             $request->message,
@@ -48,14 +46,10 @@ class WhatsappController extends Controller
         ], $result['success'] ? 200 : 422);
     }
 
-    /**
-     * Kirim pesan dengan media (gambar/file/video)
-     *
-     * POST /api/whatsapp/send-media
-     * Body: { "target": "08xxx", "url": "https://...", "message": "Caption", "filename": "doc.pdf" }
-     */
+    // Mengirim pesan dengan lampiran media (gambar, dokumen PDF, atau video)
     public function sendMedia(Request $request): JsonResponse
     {
+        // Validasi nomor tujuan, URL media publik, dan pesan keterangan (caption)
         $request->validate([
             'target' => 'required|string',
             'url' => 'required|url',
@@ -79,14 +73,10 @@ class WhatsappController extends Controller
         ], $result['success'] ? 200 : 422);
     }
 
-    /**
-     * Kirim pesan ke banyak nomor (bulk)
-     *
-     * POST /api/whatsapp/send-bulk
-     * Body: { "targets": ["08xxx", "08yyy"], "message": "Pengumuman..." }
-     */
+    // Mengirim pesan siaran massal (Broadcast / Bulk Message) ke banyak nomor sekaligus
     public function sendBulk(Request $request): JsonResponse
     {
+        // Validasi daftar array nomor tujuan (maksimal 100 nomor per permintaan)
         $request->validate([
             'targets' => 'required|array|min:1|max:100',
             'targets.*' => 'required|string',
@@ -107,12 +97,7 @@ class WhatsappController extends Controller
         ], $result['success'] ? 200 : 422);
     }
 
-    /**
-     * Kirim notifikasi via WhatsApp
-     *
-     * POST /api/whatsapp/notify
-     * Body: { "target": "08xxx", "title": "Reminder", "body": "Jangan lupa..." }
-     */
+    // Mengirim notifikasi terformat resmi dengan judul dan isi pesan
     public function notify(Request $request): JsonResponse
     {
         $request->validate([
@@ -136,11 +121,7 @@ class WhatsappController extends Controller
         ], $result['success'] ? 200 : 422);
     }
 
-    /**
-     * Cek status device WhatsApp yang terhubung di Fonnte
-     *
-     * GET /api/whatsapp/device-status
-     */
+    // Memeriksa status konektivitas perangkat WhatsApp yang terhubung di Fonnte gateway
     public function deviceStatus(): JsonResponse
     {
         $result = $this->fonnte->getDeviceStatus();
@@ -154,11 +135,7 @@ class WhatsappController extends Controller
         ]);
     }
 
-    /**
-     * Cek apakah Fonnte API sudah dikonfigurasi
-     *
-     * GET /api/whatsapp/status
-     */
+    // Memeriksa status konfigurasi API Token Fonnte pada file environment (.env)
     public function status(): JsonResponse
     {
         $isConfigured = $this->fonnte->isConfigured();

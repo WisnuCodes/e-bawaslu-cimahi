@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Divisi;
+use App\Models\User;
 use App\Models\WilayahTps;
 use App\Repositories\DivisiRepository;
 use App\Repositories\WilayahTpsRepository;
@@ -12,19 +13,27 @@ use Illuminate\Support\Str;
 
 class MasterDataController extends Controller
 {
-    protected $divisiRepo;
-    protected $tpsRepo;
+    // Repository untuk mengelola data divisi dengan dukungan caching Redis/Cache
+    protected DivisiRepository $divisiRepo;
+
+    // Repository untuk mengelola data master wilayah TPS dengan dukungan caching
+    protected WilayahTpsRepository $tpsRepo;
 
     public function __construct(DivisiRepository $divisiRepo, WilayahTpsRepository $tpsRepo)
     {
         $this->divisiRepo = $divisiRepo;
         $this->tpsRepo = $tpsRepo;
     }
-    private function isAdminOrKetua($user)
+
+    // Helper untuk mengecek hak akses khusus Admin, Superadmin, atau Ketua Bawaslu
+    private function isAdminOrKetua(?User $user): bool
     {
-        $role = strtolower($user->role);
+        if (!$user) return false;
+        $role = strtolower($user->role ?? '');
         return str_contains($role, 'admin') || str_contains($role, 'superadmin') || str_contains($role, 'ketua');
     }
+
+    // Mengambil seluruh data divisi (menggunakan cache untuk performa optimal)
     public function getDivisi()
     {
         $divisi = $this->divisiRepo->getAllCached();
@@ -35,6 +44,7 @@ class MasterDataController extends Controller
         ], 200);
     }
 
+    // Mengambil seluruh data wilayah TPS (menggunakan cache untuk performa optimal)
     public function getTps()
     {
         $tps = $this->tpsRepo->getAllCached();
@@ -45,8 +55,10 @@ class MasterDataController extends Controller
         ], 200);
     }
 
+    // Menambahkan data divisi baru ke sistem
     public function storeDivisi(Request $request)
     {
+        // Validasi otorisasi: hanya Admin atau Ketua yang diizinkan menambah divisi
         if (!$this->isAdminOrKetua($request->user())) {
             return response()->json(['success' => false, 'message' => 'Unauthorized'], 403);
         }
@@ -56,12 +68,14 @@ class MasterDataController extends Controller
             'deskripsi' => 'nullable|string'
         ]);
 
+        // Simpan data divisi baru dengan ID bertipe UUID
         $divisi = Divisi::create([
             'divisi_id' => (string) Str::uuid(),
             'nama_divisi' => $request->nama_divisi,
             'deskripsi' => $request->deskripsi
         ]);
 
+        // Invalidate (hapus) cache divisi agar data terbaru segera tersaji
         $this->divisiRepo->invalidateCache();
 
         return response()->json([
@@ -71,8 +85,10 @@ class MasterDataController extends Controller
         ], 201);
     }
 
-    public function updateDivisi(Request $request, $id)
+    // Memperbarui data divisi yang sudah ada
+    public function updateDivisi(Request $request, string|int $id)
     {
+        // Validasi otorisasi: hanya Admin atau Ketua yang diizinkan memperbarui divisi
         if (!$this->isAdminOrKetua($request->user())) {
             return response()->json(['success' => false, 'message' => 'Unauthorized'], 403);
         }
@@ -88,6 +104,7 @@ class MasterDataController extends Controller
             'deskripsi' => $request->deskripsi
         ]);
 
+        // Invalidate (hapus) cache divisi agar perubahan langsung diterapkan
         $this->divisiRepo->invalidateCache();
 
         return response()->json([
@@ -97,8 +114,10 @@ class MasterDataController extends Controller
         ], 200);
     }
 
-    public function destroyDivisi(Request $request, $id)
+    // Menghapus data divisi dari sistem
+    public function destroyDivisi(Request $request, string|int $id)
     {
+        // Validasi otorisasi: hanya Admin atau Ketua yang diizinkan menghapus divisi
         if (!$this->isAdminOrKetua($request->user())) {
             return response()->json(['success' => false, 'message' => 'Unauthorized'], 403);
         }
@@ -106,6 +125,7 @@ class MasterDataController extends Controller
         $divisi = Divisi::findOrFail($id);
         $divisi->delete();
 
+        // Invalidate (hapus) cache divisi setelah data dihapus
         $this->divisiRepo->invalidateCache();
 
         return response()->json([

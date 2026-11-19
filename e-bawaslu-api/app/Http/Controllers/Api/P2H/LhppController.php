@@ -12,13 +12,12 @@ use Carbon\Carbon;
 
 class LhppController extends Controller
 {
-    /**
-     * Tampilkan daftar dokumen LHPP (Laporan Hasil Pengawasan Pemilu)
-     */
+    // Mengambil daftar dokumen LHPP (Laporan Hasil Pengawasan Pemilu) dengan filter dan batasan wilayah TPS
     public function index(Request $request)
     {
         $user = $request->user();
 
+        // Otorisasi: hanya pengguna yang berwenang mengakses modul P2H
         if (!$user->canAccessP2H()) {
             return response()->json([
                 'success' => false,
@@ -32,7 +31,7 @@ class LhppController extends Controller
             'verifier:user_id,username,email,role'
         ]);
 
-        // Pembatasan data khusus Pengawas TPS (hanya entri TPS milik sendiri)
+        // Pembatasan data khusus Pengawas TPS: hanya menampilkan entri laporan TPS miliknya sendiri
         if ($user->isPengawasTps()) {
             if ($user->tps_id) {
                 $query->where(function ($q) use ($user) {
@@ -44,22 +43,22 @@ class LhppController extends Controller
             }
         }
 
-        // Filter TPS
+        // Filter berdasarkan ID TPS
         if ($request->filled('tps_id')) {
             $query->where('tps_id', $request->tps_id);
         }
 
-        // Filter Status
+        // Filter berdasarkan status verifikasi LHPP
         if ($request->filled('status')) {
             $query->where('status_lhpp', $request->status);
         }
 
-        // Filter Tahapan
+        // Filter berdasarkan tahapan pemilu
         if ($request->filled('tahapan')) {
             $query->where('tahapan_pemilu', $request->tahapan);
         }
 
-        // Search Keyword
+        // Pencarian berdasarkan kata kunci judul, nomor surat, atau deskripsi
         if ($request->filled('search')) {
             $keyword = $request->search;
             $query->where(function ($q) use ($keyword) {
@@ -78,9 +77,7 @@ class LhppController extends Controller
         ], 200);
     }
 
-    /**
-     * Simpan / Unggah Dokumen LHPP baru
-     */
+    // Mengunggah dan menyimpan dokumen LHPP baru
     public function store(Request $request)
     {
         $user = $request->user();
@@ -92,6 +89,7 @@ class LhppController extends Controller
             ], 403);
         }
 
+        // Validasi kelengkapan data pengawasan dan berkas laporan (maksimal 15MB)
         $request->validate([
             'judul_laporan' => 'required|string|max:255',
             'nomor_lhpp' => 'nullable|string|max:100',
@@ -105,11 +103,12 @@ class LhppController extends Controller
 
         $tpsId = $request->tps_id;
 
-        // Jika Pengawas TPS memiliki tps_id terikat, pastikan menggunakan tps miliknya
+        // Jika Pengawas TPS memiliki penugasan TPS tertentu, gunakan tps_id akun tersebut
         if ($user->isPengawasTps() && $user->tps_id) {
             $tpsId = $user->tps_id;
         }
 
+        // Simpan file berkas pengawasan ke storage public/lhpp_uploads
         $file = $request->file('file_dokumen');
         $extension = $file->getClientOriginalExtension();
         $originalName = $file->getClientOriginalName();
@@ -119,7 +118,7 @@ class LhppController extends Controller
         $filename = 'lhpp_' . Str::uuid() . '.' . $extension;
         $path = $file->storeAs('lhpp_uploads', $filename, 'public');
 
-        // Generate nomor LHPP jika kosong
+        // Otomatis buat nomor LHPP berurutan jika nomor dokumen tidak diisi
         $nomorLhpp = $request->nomor_lhpp;
         if (empty($nomorLhpp)) {
             $count = Lhpp::whereYear('created_at', Carbon::now()->year)->count() + 1;
@@ -156,10 +155,8 @@ class LhppController extends Controller
         ], 201);
     }
 
-    /**
-     * Tampilkan detail dokumen LHPP
-     */
-    public function show(Request $request, $id)
+    // Menampilkan detail informasi dokumen LHPP
+    public function show(Request $request, string|int $id)
     {
         $user = $request->user();
 
@@ -173,6 +170,7 @@ class LhppController extends Controller
             'verifier:user_id,username,email,role'
         ])->findOrFail($id);
 
+        // Pengawas TPS hanya diizinkan melihat detail dokumen miliknya
         if ($user->isPengawasTps()) {
             if ($user->tps_id && $lhpp->tps_id !== $user->tps_id && $lhpp->uploaded_by !== $user->user_id) {
                 return response()->json(['success' => false, 'message' => 'Akses Ditolak'], 403);
@@ -185,10 +183,8 @@ class LhppController extends Controller
         ], 200);
     }
 
-    /**
-     * Edit / Perbarui data dokumen LHPP
-     */
-    public function update(Request $request, $id)
+    // Memperbarui data dokumen LHPP dan mengganti file lampiran jika diunggah ulang
+    public function update(Request $request, string|int $id)
     {
         $user = $request->user();
         $lhpp = Lhpp::findOrFail($id);
@@ -197,7 +193,7 @@ class LhppController extends Controller
             return response()->json(['success' => false, 'message' => 'Unauthorized'], 403);
         }
 
-        // Pengawas TPS hanya boleh mengedit dokumen miliknya dan selama belum 'Verified'
+        // Pengawas TPS hanya boleh mengedit dokumen miliknya dan selama belum disetujui (Verified)
         if ($user->isPengawasTps()) {
             if ($lhpp->uploaded_by !== $user->user_id && ($user->tps_id && $lhpp->tps_id !== $user->tps_id)) {
                 return response()->json([
@@ -243,7 +239,7 @@ class LhppController extends Controller
         }
 
         if ($request->filled('status_lhpp')) {
-            // Pengawas TPS tidak bisa langsung mengubah status ke Verified
+            // Cegah Pengawas TPS langsung mengubah status ke Verified
             if ($user->isPengawasTps() && in_array($request->status_lhpp, ['Verified', 'Rejected'])) {
                 $updateData['status_lhpp'] = 'Submitted';
             } else {
@@ -251,7 +247,7 @@ class LhppController extends Controller
             }
         }
 
-        // Handle Penggantian Berkas
+        // Penggantian berkas dokumen jika berkas baru diunggah
         if ($request->hasFile('file_dokumen')) {
             $file = $request->file('file_dokumen');
             $extension = $file->getClientOriginalExtension();
@@ -259,7 +255,7 @@ class LhppController extends Controller
             $fileSize = $file->getSize();
             $mimeType = $file->getClientMimeType();
 
-            // Hapus file lama jika ada
+            // Hapus file lama dari storage jika ada
             if ($lhpp->file_url && Storage::disk('public')->exists($lhpp->file_url)) {
                 Storage::disk('public')->delete($lhpp->file_url);
             }
@@ -288,13 +284,12 @@ class LhppController extends Controller
         ], 200);
     }
 
-    /**
-     * Verifikasi Dokumen LHPP (Disetujui / Ditolak) oleh Admin & Kordiv
-     */
-    public function verify(Request $request, $id)
+    // Melakukan verifikasi (Verified atau Rejected) pada dokumen LHPP oleh Admin dan Kordiv
+    public function verify(Request $request, string|int $id)
     {
         $user = $request->user();
 
+        // Otorisasi: hanya Administrator dan Kordiv yang berhak melakukan verifikasi
         if (!$user->isSuperAdmin() && !$user->isAdminKordiv()) {
             return response()->json([
                 'success' => false,
@@ -328,14 +323,12 @@ class LhppController extends Controller
         ], 200);
     }
 
-    /**
-     * Hapus Dokumen LHPP (DILARANG UNTUK PENGAWAS TPS)
-     */
-    public function destroy(Request $request, $id)
+    // Menghapus dokumen LHPP (Dilarang keras untuk Pengawas TPS)
+    public function destroy(Request $request, string|int $id)
     {
         $user = $request->user();
 
-        // STRICT RBAC: Pengawas TPS TIDAK BOLEH menghapus data
+        // STRICT RBAC: Pengawas TPS dilarang menghapus data pengawasan
         if ($user->isPengawasTps()) {
             return response()->json([
                 'success' => false,
@@ -352,6 +345,7 @@ class LhppController extends Controller
 
         $lhpp = Lhpp::findOrFail($id);
 
+        // Hapus fisik file dari storage
         if ($lhpp->file_url && Storage::disk('public')->exists($lhpp->file_url)) {
             Storage::disk('public')->delete($lhpp->file_url);
         }
@@ -364,10 +358,8 @@ class LhppController extends Controller
         ], 200);
     }
 
-    /**
-     * Download Berkas Dokumen LHPP
-     */
-    public function download(Request $request, $id)
+    // Mengunduh berkas lampiran dokumen LHPP
+    public function download(Request $request, string|int $id)
     {
         $user = $request->user();
 

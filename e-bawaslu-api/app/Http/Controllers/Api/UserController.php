@@ -10,18 +10,18 @@ use Exception;
 
 class UserController extends Controller
 {
-    protected $userService;
+    // Service untuk mengelola logika bisnis pengguna (User)
+    protected UserService $userService;
 
     public function __construct(UserService $userService)
     {
         $this->userService = $userService;
     }
 
+    // Mengambil daftar seluruh pengguna sistem
     public function index(Request $request)
     {
-        // Authorization handled by middleware/gates in a real app,
-        // but here we can just do a simple check or rely on FormRequest if it was a FormRequest.
-        // For simple GET, we can keep the check or move it to a Request class.
+        // Validasi hak akses: hanya Admin, Superadmin, atau Ketua yang diizinkan
         $this->authorizeAction($request);
 
         $users = $this->userService->getAllUsers();
@@ -32,7 +32,8 @@ class UserController extends Controller
         ]);
     }
 
-    public function show(Request $request, $id)
+    // Menampilkan detail informasi satu pengguna berdasarkan ID
+    public function show(Request $request, string|int $id)
     {
         $this->authorizeAction($request);
 
@@ -44,8 +45,10 @@ class UserController extends Controller
         ]);
     }
 
+    // Menambahkan pengguna baru ke dalam sistem
     public function store(UserRequest $request)
     {
+        // Data input sudah tervalidasi melalui UserRequest
         $user = $this->userService->createUser($request->validated());
 
         return response()->json([
@@ -55,7 +58,8 @@ class UserController extends Controller
         ], 201);
     }
 
-    public function update(UserRequest $request, $id)
+    // Memperbarui data profil/pengguna yang sudah ada
+    public function update(UserRequest $request, string|int $id)
     {
         $user = $this->userService->updateUser($id, $request->validated());
 
@@ -66,7 +70,8 @@ class UserController extends Controller
         ]);
     }
 
-    public function destroy(Request $request, $id)
+    // Menghapus akun pengguna dari sistem
+    public function destroy(Request $request, string|int $id)
     {
         $this->authorizeAction($request);
 
@@ -85,7 +90,8 @@ class UserController extends Controller
         }
     }
 
-    private function authorizeAction(Request $request)
+    // Helper pengecekan otorisasi: hanya Admin, Superadmin, atau Ketua yang berwenang mengelola pengguna
+    private function authorizeAction(Request $request): void
     {
         $role = strtolower($request->user()->role ?? '');
         $isAuthorized = str_contains($role, 'admin') || str_contains($role, 'superadmin') || str_contains($role, 'ketua');

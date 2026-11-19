@@ -10,10 +10,12 @@ use Illuminate\Support\Str;
 
 class UserManagementController extends Controller
 {
+    // Mengambil daftar seluruh pengguna untuk panel manajemen admin
     public function index(Request $request)
     {
         $user = $request->user();
 
+        // Otorisasi: hanya Admin atau Super Admin yang dapat mengakses manajemen pengguna
         if (!$user || !$user->canManageUsers()) {
             return response()->json([
                 'success' => false,
@@ -27,10 +29,12 @@ class UserManagementController extends Controller
         ], 200);
     }
 
+    // Menambahkan pengguna baru oleh Admin/Super Admin
     public function store(Request $request)
     {
         $user = $request->user();
 
+        // Otorisasi: hanya Admin atau Super Admin yang boleh menambah pengguna
         if (!$user || !$user->canManageUsers()) {
             return response()->json([
                 'success' => false,
@@ -38,6 +42,7 @@ class UserManagementController extends Controller
             ], 403);
         }
 
+        // Validasi input akun pengguna baru
         $request->validate([
             'username' => 'required|string|max:100',
             'email' => 'required|email|unique:users,email',
@@ -47,6 +52,7 @@ class UserManagementController extends Controller
             'password' => 'required|string|min:6',
         ]);
 
+        // Simpan data pengguna baru dengan kata sandi ter-hash
         $newUser = User::create([
             'user_id' => (string) Str::uuid(),
             'username' => $request->username,
@@ -66,6 +72,7 @@ class UserManagementController extends Controller
         ], 201);
     }
 
+    // Mengambil detail satu pengguna berdasarkan ID
     public function show(Request $request, string $id)
     {
         $user = $request->user();
@@ -82,6 +89,7 @@ class UserManagementController extends Controller
         ], 200);
     }
 
+    // Memperbarui informasi atau status aktif pengguna oleh Admin
     public function update(Request $request, string $id)
     {
         $user = $request->user();
@@ -92,6 +100,7 @@ class UserManagementController extends Controller
 
         $target = User::findOrFail($id);
 
+        // Validasi pembaruan data pengguna (email unik kecuali untuk user itu sendiri)
         $request->validate([
             'username' => 'sometimes|string|max:100',
             'email' => 'sometimes|email|unique:users,email,' . $target->user_id . ',user_id',
@@ -111,6 +120,7 @@ class UserManagementController extends Controller
             'status_aktif' => $request->status_aktif ?? $target->status_aktif,
         ];
 
+        // Hash password baru jika ada penggantian kata sandi
         if ($request->filled('password')) {
             $payload['password_hash'] = Hash::make($request->password);
         }
@@ -124,6 +134,7 @@ class UserManagementController extends Controller
         ], 200);
     }
 
+    // Menghapus akun pengguna dari sistem oleh Admin
     public function destroy(Request $request, string $id)
     {
         $user = $request->user();

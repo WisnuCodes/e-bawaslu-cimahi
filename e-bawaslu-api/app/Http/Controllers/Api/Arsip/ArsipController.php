@@ -15,16 +15,20 @@ use App\Services\ArsipService;
 
 class ArsipController extends Controller
 {
-    protected $arsipService;
+    // Service untuk mengelola berkas dokumen digital, revisi versi, dan metadata arsip
+    protected ArsipService $arsipService;
 
     public function __construct(ArsipService $arsipService)
     {
         $this->arsipService = $arsipService;
     }
+
+    // Mengambil daftar dokumen arsip dengan opsi filter berdasarkan divisi
     public function index(Request $request)
     {
         $query = Arsip::query();
 
+        // Filter berdasarkan divisi pemilik arsip
         if ($request->has('divisi_id')) {
             $query->where('divisi_id', $request->divisi_id);
         }
@@ -35,9 +39,7 @@ class ArsipController extends Controller
         ], 200);
     }
 
-    /**
-     * MOCK Elasticsearch / OCR Full-text Search
-     */
+    // Pencarian cepat dokumen arsip berdasarkan perihal atau nomor surat
     public function search(Request $request)
     {
         $keyword = $request->query('q');
@@ -45,7 +47,7 @@ class ArsipController extends Controller
             return response()->json(['success' => false, 'message' => 'Kata kunci (q) wajib diisi'], 400);
         }
 
-        // Simulasi query pencarian teks yang biasanya dilakukan oleh Elasticsearch
+        // Cari dokumen yang cocok dengan kata kunci
         $results = Arsip::where('perihal', 'LIKE', "%{$keyword}%")
             ->orWhere('no_surat', 'LIKE', "%{$keyword}%")
             ->get();
@@ -57,12 +59,17 @@ class ArsipController extends Controller
         ], 200);
     }
 
+    // Mengunggah dokumen arsip baru beserta pencatatan metadata dan audit trail
     public function store(Request $request)
     {
+        // Proteksi role tamu: akun tamu hanya berhak melihat/mengunduh
         abort_if(str_contains(strtolower($request->user()->role), 'tamu'), 403, 'Role Tamu hanya dapat melihat dan mengunduh dokumen.');
+        
         if (in_array(strtoupper($request->input('kategori', '')), ['LHP', 'LHPP'])) {
             $request->merge(['kategori' => 'LHP']);
         }
+
+        // Validasi kelengkapan metadata surat dan format dokumen yang diizinkan (maksimal 5MB)
         $request->validate([
             'divisi_id' => 'required|uuid|exists:divisi,divisi_id',
             'jenis_pemilihan' => 'required_if:kategori,LHP,LHPP|nullable|in:Pemilu,Pilkada',
@@ -86,15 +93,12 @@ class ArsipController extends Controller
 
         abort_if(str_contains(strtolower($request->user()->role), 'tamu'), 403, 'Role Tamu hanya dapat melihat data.');
         $user = $request->user();
-        $userId = $user->user_id;
 
-        // Validasi Role Khusus LHPP / LHP / MHP
+        // Validasi role khusus untuk laporan pengawasan (LHPP / LHP / MHP)
         $allowedRoles = ['p2h', 'panwascam', 'pkd', 'ptps', 'pengawas tps', 'staf', 'pegawai', 'kordiv', 'kadiv', 'kepala divisi', 'kasubag', 'kabag', 'bendahara', 'koordinator sekretariat', 'pimpinan', 'ketua', 'admin'];
         $userRoleLower = strtolower($user->role);
-        
         $isKetuaOrAdmin = str_contains($userRoleLower, 'ketua') || str_contains($userRoleLower, 'admin');
 
-        // Panwascam (tamu) viewer only (unless they are also somehow admin/ketua which is unlikely)
         if (str_contains($userRoleLower, 'panwascam (tamu)') && !$isKetuaOrAdmin) {
             return response()->json([
                 'success' => false,
@@ -117,6 +121,7 @@ class ArsipController extends Controller
             ], 403);
         }
 
+        // Delegasikan penyimpanan berkas dan pencatatan audit log ke ArsipService
         $arsip = $this->arsipService->storeArsip(
             $request->all(),
             $request->file('file_dokumen'),
@@ -132,12 +137,14 @@ class ArsipController extends Controller
         ], 201);
     }
 
-    public function uploadRevisi(Request $request, $id)
+    // Mengunggah versi revisi dokumen baru (menyimpan riwayat versi sebelumnya)
+    public function uploadRevisi(Request $request, string|int $id)
     {
         $arsip = Arsip::findOrFail($id);
         abort_if(str_contains(strtolower($request->user()->role), 'tamu'), 403);
         abort_if(in_array($arsip->kategori, ['LHP', 'LHPP']) && str_contains(strtolower($request->user()->role), 'tamu'), 403, 'Role Tamu hanya dapat melihat data.');
 
+        // Cegah revisi jika berkas dalam status terkunci
         if ($arsip->is_locked) {
             return response()->json(['success' => false, 'message' => 'Dokumen sedang dikunci dan tidak dapat direvisi.'], 403);
         }
@@ -150,6 +157,7 @@ class ArsipController extends Controller
             'file_dokumen.max' => 'Ukuran berkas melebihi batas maksimal 5 MB.'
         ]);
 
+        // Simpan revisi baru dan arsipkan versi lama ke tabel version_history
         $arsip = $this->arsipService->reviseArsip(
             $arsip,
             $request->file('file_dokumen'),
@@ -165,7 +173,8 @@ class ArsipController extends Controller
         ], 200);
     }
 
-    public function getVersions($id)
+    // Mengambil riwayat versi dokumen arsip (Version History)
+    public function getVersions(string|int $id)
     {
         $arsip = Arsip::findOrFail($id);
         $versions = VersionHistory::where('arsip_id', $arsip->id)->orderBy('created_at', 'desc')->get();
@@ -179,9 +188,7 @@ class ArsipController extends Controller
         ], 200);
     }
 
-    /**
-     * Pratinjau Dokumen Digital Inline pada Peramban & Catat Audit Trail
-     */
+    // Menampilkan pratinjau dokumen langsung di peramban (disertai Dynamic Watermark & Audit Log)
     public function preview(Request $request, string $id)
     {
         $arsip = Arsip::findOrFail($id);
@@ -192,6 +199,7 @@ class ArsipController extends Controller
 
         Log::info("AUDIT TRAIL: Pratinjau berkas digital nomor {$arsip->no_surat} dibuka oleh {$accountName} (IP: {$ip}).");
 
+        // Catat aktivitas pembukaan dokumen ke tabel Audit Log
         AuditLog::create([
             'log_id' => (string) Str::uuid(),
             'actor_id' => $user->user_id ?? (string) Str::uuid(),
@@ -210,6 +218,7 @@ class ArsipController extends Controller
         $extension = strtolower(pathinfo($arsip->file_path, PATHINFO_EXTENSION));
         $cleanFileName = preg_replace('/[^A-Za-z0-9_\-\.]/', '_', $arsip->no_surat) . '.' . $extension;
 
+        // Sematkan Dynamic Watermark nama pengakses, IP, dan waktu cetak jika berkas berformat PDF
         if ($extension === 'pdf') {
             $watermarkService = app(\App\Services\WatermarkService::class);
             $watermarkedContent = $watermarkService->applyDynamicWatermark(
@@ -227,7 +236,7 @@ class ArsipController extends Controller
             ]);
         }
 
-        $mime = Storage::disk('public')->mimeType($arsip->file_path) ?: 'application/octet-stream';
+        $mime = (new \finfo(FILEINFO_MIME_TYPE))->file($fullPath) ?: 'application/octet-stream';
 
         return response()->file($fullPath, [
             'Content-Type' => $mime,
@@ -235,9 +244,7 @@ class ArsipController extends Controller
         ]);
     }
 
-    /**
-     * Download dengan Dynamic Watermark & Audit
-     */
+    // Mengunduh dokumen arsip dengan watermark pengunduh dan pencatatan audit log
     public function download(Request $request, string $id)
     {
         $arsip = Arsip::findOrFail($id);
@@ -248,6 +255,7 @@ class ArsipController extends Controller
 
         Log::info("AUDIT TRAIL: Dokumen {$arsip->no_surat} diunduh oleh {$accountName} dengan IP {$ip}. Dynamic Watermark diaplikasikan.");
 
+        // Rekam aktivitas pengunduhan ke Audit Log
         AuditLog::create([
             'log_id' => (string) Str::uuid(),
             'actor_id' => $user->user_id ?? (string) Str::uuid(),
@@ -266,6 +274,7 @@ class ArsipController extends Controller
         $extension = strtolower(pathinfo($arsip->file_path, PATHINFO_EXTENSION));
         $cleanFileName = preg_replace('/[^A-Za-z0-9_\-\.]/', '_', $arsip->no_surat) . '.' . $extension;
 
+        // Sematkan watermark dinamis ke dokumen PDF yang diunduh
         if ($extension === 'pdf') {
             $watermarkService = app(\App\Services\WatermarkService::class);
             $watermarkedContent = $watermarkService->applyDynamicWatermark(
@@ -286,13 +295,13 @@ class ArsipController extends Controller
         return response()->download($fullPath, $cleanFileName);
     }
 
-    /**
-     * Eksekusi Soft Delete Berkas Arsip
-     */
+    // Menghapus berkas arsip (Soft Delete) disertai alasan wajib dan rekaman audit
     public function destroy(Request $request, string $id)
     {
         abort_if(str_contains(strtolower($request->user()->role), 'tamu'), 403);
+        // Otorisasi: hanya pimpinan atau kepala divisi/kasubag yang diizinkan menghapus arsip
         abort_unless(\App\Support\C1Access::leadership($request->user()) || preg_match('/kordiv|kadiv|kepala divisi|kasubag|kabag/i', $request->user()->role), 403);
+        
         $request->validate([
             'alasan_penghapusan' => 'required|string|min:10'
         ]);
@@ -304,10 +313,11 @@ class ArsipController extends Controller
             'alasan_penghapusan' => $request->alasan_penghapusan
         ]);
 
-        $arsip->delete(); // Soft delete eksekusi
+        $arsip->delete(); // Lakukan soft delete
 
         Log::info("AUDIT TRAIL: Dokumen ID {$id} telah dihapus (Soft Delete) oleh {$request->user()->username}. Alasan: {$request->alasan_penghapusan}");
 
+        // Rekam aktivitas penghapusan ke audit log
         AuditLog::create([
             'log_id' => (string) Str::uuid(),
             'actor_id' => $request->user()->user_id,
@@ -324,6 +334,7 @@ class ArsipController extends Controller
         ], 200);
     }
 
+    // Mengambil 100 catatan log aktivitas arsip terakhir
     public function logs(Request $request)
     {
         $logs = AuditLog::with('user')

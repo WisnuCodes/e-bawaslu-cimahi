@@ -10,12 +10,15 @@ use Illuminate\Support\Str;
 
 class SaksiController extends Controller
 {
+    // Mengambil daftar akun saksi/Pengawas TPS beserta informasi wilayah penugasan TPS-nya
     public function index(Request $request)
     {
+        // Otorisasi: hanya Ketua Bawaslu dan Admin yang berhak melihat data saksi
         if (!in_array($request->user()->role, ['Ketua Bawaslu', 'Admin'])) {
             return response()->json(['success' => false, 'message' => 'Unauthorized'], 403);
         }
 
+        // Ambil user dengan role 'Pengawas TPS' digabungkan dengan master data wilayah TPS
         $saksi = User::where('role', 'Pengawas TPS')
                      ->leftJoin('wilayah_tps', 'users.tps_id', '=', 'wilayah_tps.tps_id')
                      ->select('users.user_id', 'users.username', 'users.email', 'users.whatsapp_number', 'users.tps_id', 'wilayah_tps.no_tps', 'wilayah_tps.kelurahan', 'wilayah_tps.kecamatan')
@@ -28,12 +31,15 @@ class SaksiController extends Controller
         ]);
     }
 
+    // Mendaftarkan akun baru untuk Pengawas TPS (Saksi) yang terhubung ke suatu wilayah TPS
     public function store(Request $request)
     {
+        // Otorisasi: hanya Ketua Bawaslu dan Admin yang berhak membuat akun saksi
         if (!in_array($request->user()->role, ['Ketua Bawaslu', 'Admin'])) {
             return response()->json(['success' => false, 'message' => 'Unauthorized'], 403);
         }
 
+        // Validasi data akun saksi dan ID wilayah TPS yang sah
         $request->validate([
             'username' => 'required|string|max:50',
             'email' => 'required|email|unique:users,email',
@@ -42,6 +48,7 @@ class SaksiController extends Controller
             'tps_id' => 'required|uuid|exists:wilayah_tps,tps_id'
         ]);
 
+        // Simpan data akun Pengawas TPS baru
         $user = User::create([
             'user_id' => (string) Str::uuid(),
             'tps_id' => $request->tps_id,
@@ -61,12 +68,15 @@ class SaksiController extends Controller
         ]);
     }
 
-    public function destroy(Request $request, $id)
+    // Menghapus akun Pengawas TPS (Saksi)
+    public function destroy(Request $request, string|int $id)
     {
+        // Otorisasi: hanya Ketua Bawaslu dan Admin yang berhak menghapus akun saksi
         if (!in_array($request->user()->role, ['Ketua Bawaslu', 'Admin'])) {
             return response()->json(['success' => false, 'message' => 'Unauthorized'], 403);
         }
 
+        // Cari dan hapus akun saksi berdasarkan user_id
         $user = User::where('user_id', $id)->where('role', 'Pengawas TPS')->firstOrFail();
         $user->delete();
 
