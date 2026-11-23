@@ -28,6 +28,7 @@ export interface C1Item {
 export class C1Service {
   private api = inject(ApiService);
 
+  // Mengambil daftar berkas Formulir C1 dengan filter TPS, Kecamatan, atau Kelurahan
   getC1List(tpsId?: string, kecamatan?: string, kelurahan?: string): Observable<{ data: C1Item[] }> {
     let params = new HttpParams();
     if (tpsId) {
@@ -38,28 +39,37 @@ export class C1Service {
     return this.api.get<{ data: C1Item[] }>('/c1', params);
   }
 
+  // Menetapkan divisi yang berwenang melakukan persetujuan (approval) Formulir C1
   assignApproval(id: string, division: string) {
     return this.api.put(`/c1/${id}/approval-divisi`, { approval_divisi_id: division });
   }
 
-  download(id: string) { return this.api.getBlob(`/c1/${id}/download`); }
+  // Mengunduh berkas fisik Formulir C1 terenkripsi
+  download(id: string) { 
+    return this.api.getBlob(`/c1/${id}/download`); 
+  }
 
+  // Mengunggah Formulir C1 baru beserta data perolehan suara
   uploadC1(formData: FormData): Observable<any> {
     return this.api.post<any>('/c1', formData);
   }
 
+  // Mengubah status persetujuan Formulir C1 (Approved, Rejected, Revision)
   approveC1(id: string, status: 'Approved' | 'Rejected' | 'Revision'): Observable<any> {
     return this.api.post<any>(`/c1/${id}/approve`, { status });
   }
 
+  // Memperbarui data angka dan hasil perolehan suara C1
   updateC1(id: string, data: any): Observable<any> {
     return this.api.put<any>(`/c1/${id}`, data);
   }
 
+  // Menghapus data dan berkas Formulir C1
   deleteC1(id: string): Observable<any> {
     return this.api.delete<any>(`/c1/${id}`);
   }
 
+  // Memindai gambar Formulir C1 menggunakan AI Spatial OCR
   scanC1Ocr(formData: FormData): Observable<any> {
     return this.api.post<any>('/c1/scan', formData);
   }

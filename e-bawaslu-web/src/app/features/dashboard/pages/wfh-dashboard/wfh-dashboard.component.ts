@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule, ReactiveFormsModule, FormBuilder, FormGroup, Validators } from '@angular/forms';
 import { WfhDashboardFacade } from './wfh-dashboard.facade';
 
-// Material Imports
+// Impor Komponen Angular Material
 import { MatCardModule } from '@angular/material/card';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
@@ -13,7 +13,7 @@ import { MatTabsModule } from '@angular/material/tabs';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
 
-// Dumb Components
+// Komponen Presentasional (Dumb Components)
 import { WfhPresensiActionComponent } from './components/wfh-presensi-action/wfh-presensi-action.component';
 import { WfhPresensiTableComponent } from './components/wfh-presensi-table/wfh-presensi-table.component';
 import { WfhWorklogFormComponent } from './components/wfh-worklog-form/wfh-worklog-form.component';
@@ -52,29 +52,30 @@ export class WfhDashboardComponent implements OnInit, OnDestroy {
   private snackBar = inject(MatSnackBar);
   private dialog = inject(MatDialog);
 
-  // Component local state for things that don't need to be in facade
+  // State lokal komponen untuk variabel UI non-global
   currentTime: Date = new Date();
   private timerId: any;
 
+  // Mode kamera: absensi masuk (checkin) atau pulang (checkout)
   captureMode: 'checkin' | 'checkout' = 'checkin';
   isCameraOpen = false;
 
   presensiDisplayedColumns: string[] = [];
   worklogDisplayedColumns: string[] = [];
 
-  // Edit Presensi State (Admin only)
+  // State untuk edit data presensi (khusus Admin)
   editingPresensiId: string | null = null;
   editPresensiStatusCI = '';
   editPresensiStatusCO = '';
 
-  // Edit Worklog State
+  // State untuk mode ubah (edit) worklog
   isEditMode = false;
   editWorklogId: string | null = null;
   editWorklogActivity = '';
   worklogError = '';
   @ViewChild(WfhWorklogFormComponent) worklogFormComponent?: WfhWorklogFormComponent;
 
-  // Izin State
+  // State untuk formulir pengajuan izin/sakit
   showIzinForm = false;
   izinForm: FormGroup = this.fb.group({
     jenis_izin: ['Sakit', Validators.required],
@@ -82,22 +83,24 @@ export class WfhDashboardComponent implements OnInit, OnDestroy {
   });
   selectedIzinFile: File | null = null;
   izinError = '';
-  izinFileInputValue = ''; // Used to clear input programmatically
+  izinFileInputValue = ''; // Variabel untuk mengosongkan nilai input file secara programatis
 
+  // Tombol check-out dinonaktifkan di luar jam pulang (sebelum pukul 16:00 WIB)
   get isCheckoutDisabled(): boolean {
     const hours = this.currentTime.getHours();
     const minutes = this.currentTime.getMinutes();
     const timeInMinutes = hours * 60 + minutes;
-    // 08:00 is 480, 16:00 is 960
+    // Batas jam: 08:00 (menit ke-480) dan 16:00 (menit ke-960)
     return timeInMinutes >= 480 && timeInMinutes < 960;
   }
 
   ngOnInit() {
+    // Jalankan timer untuk memperbarui jam digital secara real-time setiap 1 detik
     this.timerId = setInterval(() => {
       this.currentTime = new Date();
     }, 1000);
 
-    // Setup Columns
+    // Inisialisasi kolom tabel presensi dan worklog sesuai hak akses pengguna
     if (!this.facade.canViewOthersPresensi()) {
       this.presensiDisplayedColumns = ['jabatan', 'tanggal', 'jam_masuk', 'foto_masuk', 'status_ci', 'jam_keluar', 'foto_keluar', 'status_co', 'keterangan_izin', 'lokasi'];
     } else {
@@ -113,18 +116,20 @@ export class WfhDashboardComponent implements OnInit, OnDestroy {
       this.worklogDisplayedColumns = ['jabatan', 'tanggal', 'aktivitas', 'lampiran', 'status', 'aksi'];
     }
 
+    // Muat data status hari ini, daftar worklog, dan riwayat presensi
     this.facade.loadStatusHariIni();
     this.facade.loadWorklogs();
     this.facade.loadPresensi();
   }
 
   ngOnDestroy() {
+    // Bersihkan timer interval saat komponen dihancurkan
     if (this.timerId) {
       clearInterval(this.timerId);
     }
   }
 
-  // --- Camera Actions ---
+  // --- Aksi Kamera dan Presensi ---
   onOpenCamera(mode: 'checkin' | 'checkout') {
     this.captureMode = mode;
     this.isCameraOpen = true;
@@ -134,6 +139,7 @@ export class WfhDashboardComponent implements OnInit, OnDestroy {
     this.isCameraOpen = false;
   }
 
+  // Menangani pengambilan foto absensi dan deteksi koordinat GPS pengguna
   onCapturePhoto(file: File) {
     this.facade.setGettingLocation(true);
     
@@ -160,7 +166,7 @@ export class WfhDashboardComponent implements OnInit, OnDestroy {
     }
   }
 
-  // --- Worklog Form Actions ---
+  // --- Aksi Formulir dan Manajemen Worklog ---
   onSubmitWorklog(event: { activity: string, file: File | null }) {
     if (this.facade.isSubmittingWorklog()) return;
     this.worklogError = '';
@@ -212,6 +218,7 @@ export class WfhDashboardComponent implements OnInit, OnDestroy {
     }
   }
 
+  // Menangani peninjauan worklog (Disetujui atau Diminta Revisi disertai catatan)
   onApproveWorklog(event: {id: string, status: 'Approved' | 'Revised'}) {
     if (event.status === 'Revised') {
       const dialogRef = this.dialog.open(PromptDialogComponent, {
@@ -247,7 +254,7 @@ export class WfhDashboardComponent implements OnInit, OnDestroy {
     });
   }
 
-  // --- Presensi Table Actions ---
+  // --- Aksi Tabel Presensi ---
   onEditPresensi(presensi: any) {
     this.editingPresensiId = presensi.presensi_id;
     this.editPresensiStatusCI = presensi.status_ci || 'Hadir';
@@ -269,7 +276,7 @@ export class WfhDashboardComponent implements OnInit, OnDestroy {
     });
   }
 
-  // --- Izin Actions ---
+  // --- Aksi Pengajuan Izin dan Sakit ---
   toggleIzinForm() {
     if (this.facade.isSubmittingIzin()) return;
     this.izinError = '';
@@ -322,7 +329,7 @@ export class WfhDashboardComponent implements OnInit, OnDestroy {
     });
   }
 
-  // CSV Exports
+  // --- Ekspor Data ke Format CSV ---
   exportPresensi() {
     let csvData = 'Nama Pegawai,Jabatan,Waktu Check-In,Status CI,Waktu Check-Out,Status CO,Koordinat GPS\n';
     this.facade.presensiData().forEach((p: any) => {

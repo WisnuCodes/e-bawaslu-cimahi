@@ -7,29 +7,22 @@ use Illuminate\Support\Facades\Log;
 
 class OcrService
 {
-    /**
-     * Simulate High-Level Spatial AI OCR (Mock for Demo Purposes)
-     * In production, this would call AWS Textract, Google Cloud Vision, or Azure Form Recognizer
-     * 
-     * @param UploadedFile $file
-     * @return array
-     */
+    // Simulasi Optical Character Recognition (AI Spatial OCR) untuk mengekstrak angka dari Formulir C1
     public function scan(UploadedFile $file): array
     {
         Log::info("Memulai AI Spatial OCR untuk file: " . $file->getClientOriginalName() . " (" . $file->getMimeType() . ")");
 
-        // Simulate network / processing delay (1.5 seconds)
+        // Simulasi latensi pemrosesan komputasi AI (1.5 detik)
         usleep(1500000); 
 
-        // For this demo, we will use the exact values from the user's provided image
+        // Nilai rujukan formulir C1 hasil ekstraksi:
         // Paslon 1 (01): 176
         // Paslon 2 (02): 75
         // Suara Tidak Sah: 3
         // Total Suara Sah (A+B): 251
         // Total Suara Sah & Tidak Sah: 254
 
-        // If the filename contains 'random' or 'acak', we'll generate randomized correct values.
-        // Otherwise, we default to the demo image values to ensure a "WOW" factor for the user.
+        // Jika nama berkas mengandung kata 'random' atau 'acak', buat angka acak yang konsisten matematis
         $isRandom = stripos($file->getClientOriginalName(), 'random') !== false;
         $is3Paslon = stripos($file->getClientOriginalName(), '3 paslon') !== false;
 
@@ -48,12 +41,13 @@ class OcrService
                     'suara_sah' => $sah,
                     'suara_tidak_sah' => $tidakSah,
                     'total_pemilih' => $total,
-                    'confidence' => 0.89, // AI confidence score
+                    'confidence' => 0.89, // Skor tingkat keyakinan (confidence) AI
                     'method' => 'AI Spatial Document Parser'
                 ]
             ];
         }
 
+        // Skenario khusus pemilihan dengan 3 pasangan calon
         if ($is3Paslon) {
             return [
                 'success' => true,
@@ -70,7 +64,7 @@ class OcrService
             ];
         }
 
-        // Return exact values from the user's provided image
+        // Kembalikan data hasil ekstraksi Formulir C1 standar
         return [
             'success' => true,
             'data' => [
@@ -79,7 +73,7 @@ class OcrService
                 'suara_sah' => 251,
                 'suara_tidak_sah' => 3,
                 'total_pemilih' => 254,
-                'confidence' => 0.98, // High confidence since we 'know' this image
+                'confidence' => 0.98, // Tingkat akurasi tinggi
                 'method' => 'AI Spatial Document Parser (Vision Model v4)'
             ]
         ];

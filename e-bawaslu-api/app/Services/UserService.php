@@ -10,6 +10,7 @@ use Exception;
 
 class UserService
 {
+    // Repository untuk akses database dan manajemen cache data user
     protected UserRepository $userRepository;
 
     public function __construct(UserRepository $userRepository)
@@ -17,16 +18,19 @@ class UserService
         $this->userRepository = $userRepository;
     }
 
+    // Mengambil seluruh data user beserta relasi divisi
     public function getAllUsers()
     {
         return $this->userRepository->getAllUsersWithDivisi();
     }
 
+    // Mengambil satu user berdasarkan ID
     public function getUserById(int|string $id)
     {
         return $this->userRepository->findById($id);
     }
 
+    // Membuat akun pengguna baru dengan UUID dan hashing password
     public function createUser(array $data)
     {
         $password = $data['password'] ?? 'Bawaslu123';
@@ -49,6 +53,7 @@ class UserService
         return $user;
     }
 
+    // Memperbarui informasi akun pengguna dan meng-hash password baru jika diubah
     public function updateUser(int|string $id, array $data)
     {
         $user = $this->userRepository->findById($id);
@@ -75,11 +80,12 @@ class UserService
         return $updatedUser;
     }
 
+    // Menghapus akun pengguna (dengan pencegahan agar tidak menghapus akun sendiri)
     public function deleteUser(int|string $id, User $requestingUser)
     {
         $user = $this->userRepository->findById($id);
         
-        // Prevent deleting yourself
+        // Larangan menghapus akun yang sedang digunakan saat ini
         if ($requestingUser->user_id === $user->user_id) {
             throw new Exception('Tidak dapat menghapus akun sendiri.');
         }

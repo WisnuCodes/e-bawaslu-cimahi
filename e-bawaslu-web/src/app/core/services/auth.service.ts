@@ -11,17 +11,17 @@ export class AuthService {
   private api = inject(ApiService);
   private masterDataService = inject(MasterDataService);
   
-  // Angular Signals for reactive state
+  // Signal Angular untuk state reaktif pengguna
   private currentUserSignal = signal<User | null>(null);
   private isAuthenticatedSignal = signal<boolean>(false);
   private tempUserIdSignal = signal<string | null>(null);
 
-  // Read-only signals
+  // Signal hanya-baca (Read-only) yang diekspos ke komponen
   readonly currentUser = this.currentUserSignal.asReadonly();
   readonly isAuthenticated = this.isAuthenticatedSignal.asReadonly();
 
   private sessionTimeout: any;
-  private readonly TIMEOUT_MS = 60 * 60 * 1000; // 1 Jam Inaktivitas
+  private readonly TIMEOUT_MS = 60 * 60 * 1000; // Batas inaktivitas: 1 Jam
 
   constructor() {
     this.checkToken();
@@ -31,6 +31,7 @@ export class AuthService {
     if (this.isAuthenticatedSignal()) setTimeout(() => this.refreshProfile());
   }
 
+  // Mengatur pemantauan aktivitas pengguna untuk fitur otomatis keluar (auto-logout)
   private setupAutoLogout() {
     if (typeof window !== 'undefined') {
       const reset = () => this.resetTimer();
@@ -41,12 +42,13 @@ export class AuthService {
     }
   }
 
+  // Me-reset timer inaktivitas setiap kali ada interaksi pengguna
   private resetTimer() {
     if (this.sessionTimeout) clearTimeout(this.sessionTimeout);
     if (this.isAuthenticatedSignal()) {
       this.sessionTimeout = setTimeout(() => {
         this.clearAuth();
-        // Optional: redirect to login or show alert
+        // Alihkan ke halaman login jika sesi inaktivitas telah habis
         if (typeof window !== 'undefined') {
           window.location.href = '/auth/login';
         }
@@ -54,6 +56,7 @@ export class AuthService {
     }
   }
 
+  // Memeriksa keberadaan token atau data pengguna yang tersimpan di localStorage
   private checkToken() {
     const token = localStorage.getItem('auth_token');
     const userStr = localStorage.getItem('auth_user');
@@ -70,6 +73,7 @@ export class AuthService {
     }
   }
 
+  // Memperbarui data profil pengguna saat ini dari server backend
   refreshProfile() {
     this.api.get<{data: User}>('/me').subscribe({
       next: res => { this.currentUserSignal.set(res.data); localStorage.setItem('auth_user', JSON.stringify(res.data)); },
@@ -77,11 +81,12 @@ export class AuthService {
     });
   }
 
-
+  // Hak membuat dan mengunggah dokumen (seluruh akun selain role Tamu)
   get canWriteDocuments(): boolean {
     return !!this.currentUser() && !this.userRole.toLowerCase().includes('tamu');
   }
 
+  // Tahap 1 Login: verifikasi username/email & password, menyimpan user_id sementara untuk MFA
   login(credentials: any) {
     return this.api.post<any>('/login', credentials).pipe(
       tap(response => {
@@ -93,6 +98,7 @@ export class AuthService {
     );
   }
 
+  // Tahap 2 Login: verifikasi 6-digit OTP MFA dan menyimpan sesi autentikasi
   verifyMfa(otp: string) {
     const userId = this.tempUserIdSignal() || sessionStorage.getItem('temp_user_id');
     return this.api.post<any>('/verify-mfa', { user_id: userId, otp }).pipe(
@@ -112,6 +118,7 @@ export class AuthService {
     );
   }
 
+  // Mengakhiri sesi login pengguna
   logout() {
     return this.api.post<any>('/logout').pipe(
       tap(() => {
@@ -120,6 +127,7 @@ export class AuthService {
     );
   }
 
+  // Membersihkan seluruh data sesi, token lokal, dan cache master data
   clearAuth() {
     localStorage.removeItem('auth_token');
     localStorage.removeItem('auth_user');
@@ -128,17 +136,19 @@ export class AuthService {
     this.masterDataService.clearAllCache();
   }
 
+  // Mengambil token bearer dari localStorage
   getToken(): string | null {
     return localStorage.getItem('auth_token');
   }
 
   // ==========================================
-  // RBAC & ABAC PERSMISSIONS (SESUAI SRS 2.3)
+  // ATURAN HAK AKSES RBAC & ABAC (SESUAI DOKUMEN SPESIFIKASI)
   // ==========================================
 
+  // Mengambil nama role akun pengguna yang sedang login
   get userRole(): string {
     let role = this.currentUser()?.role || '';
-    // Backward compatibility untuk session lama yang masih menyimpan role 'Saksi TPS'
+    // Kompatibilitas mundur untuk sesi lama yang masih menyimpan nama 'Saksi TPS'
     if (role === 'Saksi TPS') {
       role = 'Pengawas TPS';
     }
@@ -148,7 +158,7 @@ export class AuthService {
   // Kelas 4: Super Administrator (IT & Security Master)
   get isSuperAdmin(): boolean {
     const r = this.userRole.toLowerCase();
-    return r.includes('admin'); // Akan menangkap 'admin', 'administrator', 'super admin', 'super administrator', dll.
+    return r.includes('admin'); // Mencakup 'admin', 'administrator', 'super admin', 'super administrator', dll.
   }
 
   // Kelas 3: Administrator / Pimpinan (Ketua Komisioner & Koordinator Sekretariat)
@@ -214,7 +224,9 @@ export class AuthService {
   // Hak Akses Audit Trail Forensik (Staf DILARANG akses audit log divisi lain/global)
   get canAccessAuditLog(): boolean {
     return this.isSuperAdmin || this.isPimpinan || this.isKepalaDivisi;
-  }  // Pengawas TPS (Tetap pakai isSaksiTps untuk meminimalisir refaktor)
+  }
+
+  // Pengawas TPS (Tetap memakai nama isSaksiTps untuk menjaga kompatibilitas komponen yang sudah ada)
   get isSaksiTps(): boolean {
     const r = this.userRole.toLowerCase();
     return r.includes('pengawas tps') || r.includes('saksi') || r.includes('ptps');
@@ -232,42 +244,49 @@ export class AuthService {
     return isP2H || this.isSaksiTps || this.isSuperAdmin || this.isPimpinan || this.isKepalaDivisi || !!this.currentUser()?.divisi_id || r.includes('panwascam') || r.includes('pkd');
   }
 
-  // Hak Akses LHP
+  // Hak Akses Laporan Hasil Pengawasan (LHP)
   get canAccessLhp(): boolean {
     const r = this.userRole.toLowerCase();
     return !!this.currentUser() && (!!this.currentUser()?.divisi_id || this.isP2H || this.isKepalaDivisi || this.isStaf || this.isSaksiTps || r.includes('ptps'));
   }
 
+  // Hak Kelola Tahapan Pemilu (Hanya Super Admin dan Ketua Bawaslu)
   get canManageTahapan(): boolean {
     return this.isSuperAdmin || this.userRole.toLowerCase().includes('ketua');
   }
 
+  // Hak Menginput Data LHP (Pengguna selain tamu)
   get canWriteLhp(): boolean {
     return this.canAccessLhp && !this.userRole.toLowerCase().includes('tamu');
   }
 
-  // Hak Ekspor Laporan Resmi BPK
+  // Hak Ekspor Laporan Resmi Rekapitulasi Presensi dan Worklog
   get canExportReport(): boolean {
     return this.isSuperAdmin || this.isPimpinan || this.isKepalaDivisi || this.isStaf;
   }
 
+  // Pengecekan peran Pengawas TPS
   get isPengawasTps(): boolean {
     return this.isSaksiTps;
   }
 
+  // Pengecekan peran staf teknis divisi P2H
   get isStaffP2H(): boolean {
     const r = this.userRole.toLowerCase();
     return r.includes('p2h') && (r.includes('staf') || r.includes('pegawai'));
   }
 
+  // Pengecekan apakah pengguna merupakan Admin atau Koordinator Divisi (Kordiv)
   get isAdminKordiv(): boolean {
     return this.isSuperAdmin || this.isKepalaDivisi;
   }
 
+  // Hak menghapus dokumen LHPP (khusus Super Admin, Kadiv P2H, dan Pimpinan)
   get canDeleteLhpp(): boolean {
     return this.isSuperAdmin || this.isKadivP2H || this.isPimpinan;
   }
 
+  // Hak akses modul pengawasan P2H
   get canAccessP2H(): boolean {
     return this.isP2H || this.isSuperAdmin || this.isPimpinan || this.isKepalaDivisi || this.isSaksiTps;
   }

@@ -11,6 +11,7 @@ import { environment } from '../../../../environments/environment';
 export class LhppService {
   private api = inject(ApiService);
 
+  // Mengambil daftar dokumen Laporan Hasil Pengawasan Pemilu (LHPP) dengan filter
   getLhppList(filters?: { tps_id?: string; status?: string; tahapan?: string; search?: string }): Observable<LhppResponse> {
     let params = new HttpParams();
     if (filters) {
@@ -22,18 +23,22 @@ export class LhppService {
     return this.api.get<LhppResponse>('/p2h/lhpp', params);
   }
 
+  // Mengambil detail satu dokumen LHPP berdasarkan ID
   getLhppById(id: string): Observable<SingleLhppResponse> {
     return this.api.get<SingleLhppResponse>(`/p2h/lhpp/${id}`);
   }
 
+  // Mengunggah laporan LHPP baru beserta berkas pengawasan
   uploadLhpp(formData: FormData): Observable<SingleLhppResponse> {
     return this.api.post<SingleLhppResponse>('/p2h/lhpp', formData);
   }
 
+  // Memperbarui informasi dan dokumen laporan LHPP
   updateLhpp(id: string, formData: FormData): Observable<SingleLhppResponse> {
     return this.api.post<SingleLhppResponse>(`/p2h/lhpp/${id}`, formData);
   }
 
+  // Melakukan verifikasi (Disetujui/Ditolak) pada dokumen LHPP oleh Kordiv/Admin
   verifyLhpp(id: string, status: string, catatanVerifikasi?: string): Observable<SingleLhppResponse> {
     return this.api.post<SingleLhppResponse>(`/p2h/lhpp/${id}/verify`, {
       status,
@@ -41,10 +46,12 @@ export class LhppService {
     });
   }
 
+  // Menghapus berkas dokumen LHPP secara permanen
   deleteLhpp(id: string): Observable<{ success: boolean; message: string }> {
     return this.api.delete<{ success: boolean; message: string }>(`/p2h/lhpp/${id}`);
   }
 
+  // Mendapatkan URL unduhan berkas fisik dokumen LHPP
   getDownloadUrl(id: string): string {
     return `${environment.apiUrl}/p2h/lhpp/${id}/download`;
   }

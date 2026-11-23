@@ -10,53 +10,49 @@ use Illuminate\Support\Facades\Log;
 
 class HolidayService
 {
-    /**
-     * Determine the attendance schedule type for a given date.
-     * Returns: 'WFH', 'WFO', or 'Libur'
-     */
+    // Menentukan jenis jadwal kerja pada tanggal tertentu: 'WFH', 'WFO', atau 'Libur'
     public function getJadwalType(Carbon $date): string
     {
         if ($this->isHoliday($date)) {
             return 'Libur';
         }
 
-        // 0 = Sunday, 1 = Monday, ..., 5 = Friday, 6 = Saturday
+        // Urutan hari: 0 = Minggu, 1 = Senin, ..., 5 = Jumat, 6 = Sabtu
         $dayOfWeek = $date->dayOfWeek;
 
+        // Jadwal kerja kedinasan Bawaslu Kota Cimahi:
+        // Senin, Rabu, Kamis -> Bekerja dari Kantor (WFO)
         if (in_array($dayOfWeek, [Carbon::MONDAY, Carbon::WEDNESDAY, Carbon::THURSDAY])) {
             return 'WFO';
+        // Selasa dan Jumat -> Bekerja dari Rumah (WFH)
         } elseif (in_array($dayOfWeek, [Carbon::TUESDAY, Carbon::FRIDAY])) {
             return 'WFH';
         }
 
-        return 'Libur'; // Fallback for weekends if isHoliday didn't catch it for some reason
+        return 'Libur'; // Cadangan untuk akhir pekan (Sabtu/Minggu)
     }
 
-    /**
-     * Check if a specific date is a holiday (weekend, manual holiday, or national holiday).
-     */
+    // Memeriksa apakah tanggal yang diberikan merupakan hari libur (akhir pekan, libur manual, atau libur nasional)
     public function isHoliday(Carbon $date): bool
     {
-        // 1. Check if weekend
+        // 1. Cek apakah akhir pekan (Sabtu/Minggu)
         if ($date->isWeekend()) {
             return true;
         }
 
         $dateString = $date->format('Y-m-d');
 
-        // 2. Check local database (covers both manual and synced national holidays)
+        // 2. Cek database lokal (mencakup hari libur manual dan sinkronisasi libur nasional)
         $localHoliday = HariLibur::where('tanggal', $dateString)->first();
         if ($localHoliday) {
             return true;
         }
 
-        // 3. Fallback to check API dynamically (and cache it)
+        // 3. Fallback: cek ke API publik secara dinamis dengan caching
         return $this->isNationalHolidayFromApi($dateString);
     }
 
-    /**
-     * Check public API for holidays and cache the result for the month.
-     */
+    // Memeriksa API publik hari libur nasional Indonesia dan menyimpan hasilnya ke cache selama 30 hari
     private function isNationalHolidayFromApi(string $dateString): bool
     {
         $date = Carbon::parse($dateString);
@@ -67,8 +63,7 @@ class HolidayService
 
         $holidays = Cache::remember($cacheKey, now()->addDays(30), function () use ($year, $month) {
             try {
-                // Using dayoffapi or similar open API for Indonesian holidays
-                // Let's use https://dayoffapi.vercel.app/api?month=X&year=Y
+                // Mengambil data kalender libur nasional via API Dayoff Indonesia
                 $response = Http::timeout(5)->get("https://dayoffapi.vercel.app/api", [
                     'month' => $month,
                     'year' => $year
@@ -79,10 +74,10 @@ class HolidayService
                     $holidayDates = [];
                     foreach ($data as $item) {
                         if (isset($item['is_cuti']) && $item['is_cuti'] === false && isset($item['tanggal'])) {
-                            // Extract just the date part from YYYY-MM-DD
+                            // Ambil hanya bagian tanggal YYYY-MM-DD
                             $holidayDates[] = $item['tanggal'];
                             
-                            // Optional: Sync to database so we don't rely entirely on API next time
+                            // Sinkronkan ke database lokal agar tidak selalu bergantung pada API eksternal
                             HariLibur::firstOrCreate(
                                 ['tanggal' => $item['tanggal']],
                                 [
@@ -95,7 +90,7 @@ class HolidayService
                     return $holidayDates;
                 }
             } catch (\Exception $e) {
-                Log::error("Failed to fetch holidays from API: " . $e->getMessage());
+                Log::error("Gagal mengambil data hari libur dari API eksternal: " . $e->getMessage());
             }
             return [];
         });
@@ -103,6 +98,7 @@ class HolidayService
         return in_array($dateString, $holidays);
     }
 
+    // Mengambil nama atau keterangan hari libur pada tanggal bersangkutan
     public function getHolidayInfo(Carbon $date): ?string
     {
         if ($date->isWeekend()) {

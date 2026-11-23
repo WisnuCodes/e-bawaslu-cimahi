@@ -26,14 +26,17 @@ export class SaksiService {
   private http = inject(HttpClient);
   private apiUrl = environment.apiUrl + '/saksi';
 
+  // Mengambil daftar seluruh Pengawas TPS (Saksi) terdaftar
   getSaksi(): Observable<SaksiResponse> {
     return this.http.get<SaksiResponse>(this.apiUrl);
   }
 
+  // Mendaftarkan akun Pengawas TPS baru
   createSaksi(data: any): Observable<any> {
     return this.http.post<any>(this.apiUrl, data);
   }
 
+  // Menghapus akun Pengawas TPS
   deleteSaksi(id: string): Observable<any> {
     return this.http.delete<any>(`${this.apiUrl}/${id}`);
   }

@@ -23,22 +23,27 @@ export interface User {
 export class UserService {
   private api = inject(ApiService);
 
+  // Mengambil daftar seluruh data pengguna
   getUsers(): Observable<{ success: boolean; data: User[] }> {
     return this.api.get<{ success: boolean; data: User[] }>('/users');
   }
 
+  // Mengambil data detail satu pengguna berdasarkan ID
   getUser(id: string): Observable<{ success: boolean; data: User }> {
     return this.api.get<{ success: boolean; data: User }>(`/users/${id}`);
   }
 
+  // Menambahkan akun pengguna baru
   createUser(data: Partial<User> & { password?: string }): Observable<any> {
     return this.api.post('/users', data);
   }
 
+  // Memperbarui data pengguna yang sudah ada
   updateUser(id: string, data: Partial<User> & { password?: string }): Observable<any> {
     return this.api.put(`/users/${id}`, data);
   }
 
+  // Menghapus akun pengguna dari sistem
   deleteUser(id: string): Observable<any> {
     return this.api.delete(`/users/${id}`);
   }

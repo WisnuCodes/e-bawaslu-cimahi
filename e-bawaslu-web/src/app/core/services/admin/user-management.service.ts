@@ -21,22 +21,27 @@ export interface UserManagementUser {
 export class UserManagementService {
   private api = inject(ApiService);
 
+  // Mengambil daftar seluruh pengguna dari endpoint admin
   getUsers(): Observable<{ success: boolean; data: UserManagementUser[] }> {
     return this.api.get<{ success: boolean; data: UserManagementUser[] }>('/admin/users');
   }
 
+  // Mengambil data detail satu pengguna berdasarkan ID
   getUserById(id: string): Observable<{ success: boolean; data: UserManagementUser }> {
     return this.api.get<{ success: boolean; data: UserManagementUser }>(`/admin/users/${id}`);
   }
 
+  // Menambahkan akun pengguna baru
   createUser(payload: any): Observable<any> {
     return this.api.post<any>('/admin/users', payload);
   }
 
+  // Memperbarui informasi atau peran pengguna
   updateUser(id: string, payload: any): Observable<any> {
     return this.api.put<any>(`/admin/users/${id}`, payload);
   }
 
+  // Menghapus akun pengguna dari sistem
   deleteUser(id: string): Observable<any> {
     return this.api.delete<any>(`/admin/users/${id}`);
   }

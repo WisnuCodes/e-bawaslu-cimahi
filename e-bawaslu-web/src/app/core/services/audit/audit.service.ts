@@ -24,6 +24,7 @@ export interface AuditLogItem {
 export class AuditService {
   private api = inject(ApiService);
 
+  // Mengambil daftar rekaman audit log forensik sistem dengan filter pencarian dan paginasi
   getAuditLogs(page: number = 1, search: string = '', startDate: string = '', endDate: string = ''): Observable<{ data: AuditLogItem[]; links?: any; meta?: any }> {
     let params = new HttpParams().set('page', page.toString());
     if (search) params = params.set('search', search);

@@ -30,6 +30,7 @@ export class LoginComponent {
   private authService = inject(AuthService);
   private router = inject(Router);
 
+  // Form input kredensial login (email/username & password)
   loginForm: FormGroup = this.fb.group({
     email: ['', [Validators.required]],
     password: ['', [Validators.required]]
@@ -39,7 +40,7 @@ export class LoginComponent {
   errorMessage = '';
   hidePassword = true;
 
-  // Akun Aparatur Bawaslu Kota Cimahi
+  // Daftar akun aparatur Bawaslu Kota Cimahi untuk kemudahan demonstrasi
   demoAccounts = [
     { name: 'Fathir Rizka Latif, S.H.', email: 'ketua@cimahi.bawaslu.go.id', role: 'Ketua Bawaslu' },
     { name: 'Sita Dewanur Nugroho, S.STP., M.Si.', email: 'kasek@cimahi.bawaslu.go.id', role: 'Kepala Sekretariat' },
@@ -53,6 +54,7 @@ export class LoginComponent {
     { name: 'Panwascam Cimahi Tengah', email: 'panwascam.tengah@cimahi.bawaslu.go.id', role: 'Panwaslu Kecamatan' },
   ];
 
+  // Mengisi form login otomatis sesuai pilihan akun demo
   selectDemoAccount(email: string) {
     this.loginForm.patchValue({
       email: email,
@@ -67,6 +69,7 @@ export class LoginComponent {
     }
   }
 
+  // Menangani pengiriman formulir login tahap 1
   onSubmit() {
     if (this.loginForm.invalid) return;
 
@@ -81,7 +84,7 @@ export class LoginComponent {
     this.authService.login(payload).subscribe({
       next: () => {
         this.isLoading = false;
-        // Redirect to MFA step
+        // Alihkan ke tahap verifikasi OTP MFA
         this.router.navigate(['/auth/mfa']);
       },
       error: (err) => {

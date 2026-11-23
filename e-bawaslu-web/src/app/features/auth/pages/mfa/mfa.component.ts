@@ -33,17 +33,19 @@ export class MfaComponent {
   private router = inject(Router);
   private authService = inject(AuthService);
 
-  // Menggunakan custom hook yang baru kita buat
+  // Hook bantuan untuk status indikator pemuatan (loading)
   loadingHook = useLoading();
   isLoading = this.loadingHook.isLoading;
 
   otpCode = '';
   errorMsg = '';
 
+  // Validasi format OTP: harus tepat 6 digit angka numerik
   get isOtpValid(): boolean {
     return /^[0-9]{6}$/.test(this.otpCode);
   }
 
+  // Melakukan verifikasi kode OTP ke backend dan melanjutkan ke halaman dashboard
   verifyOtp() {
     if (!this.isOtpValid || this.isLoading()) return;
     this.errorMsg = '';
@@ -60,4 +62,4 @@ export class MfaComponent {
       }
     });
   }
-} // trigger rebuild
+}

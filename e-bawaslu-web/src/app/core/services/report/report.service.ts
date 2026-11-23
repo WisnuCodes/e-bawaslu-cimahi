@@ -9,6 +9,7 @@ import { HttpParams } from '@angular/common/http';
 export class ReportService {
   private api = inject(ApiService);
 
+  // Mengunduh dokumen rekapitulasi (presensi atau worklog) dalam format PDF resmi
   exportPdf(tipe_laporan: 'presensi' | 'worklog', start_date: string, end_date: string): Observable<Blob> {
     const params = new HttpParams()
       .set('tipe_laporan', tipe_laporan)

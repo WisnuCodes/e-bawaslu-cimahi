@@ -43,6 +43,7 @@ export interface VersionHistoryItem {
 export class ArsipService {
   private api = inject(ApiService);
 
+  // Mengambil daftar dokumen arsip dengan opsi filter divisi
   getArsip(divisiId?: string): Observable<{ success: boolean; data: ArsipItem[] }> {
     let params = new HttpParams();
     if (divisiId) {
@@ -51,35 +52,43 @@ export class ArsipService {
     return this.api.get<{ success: boolean; data: ArsipItem[] }>('/arsip', params);
   }
 
+  // Mengunggah dokumen arsip baru
   uploadArsip(formData: FormData): Observable<any> {
     return this.api.post<any>('/arsip', formData);
   }
 
+  // Mengunggah berkas revisi versi baru dari arsip
   uploadRevisi(id: string, formData: FormData): Observable<any> {
     return this.api.post<any>(`/arsip/${id}/revisi`, formData);
   }
 
+  // Mengambil riwayat versi (version history) dokumen arsip
   getVersions(id: string): Observable<{ success: boolean; data: { current_version: ArsipItem; history: VersionHistoryItem[] } }> {
     return this.api.get<{ success: boolean; data: { current_version: ArsipItem; history: VersionHistoryItem[] } }>(`/arsip/${id}/versions`);
   }
 
+  // Mengambil stream pratinjau dokumen digital (inline preview)
   previewDocument(id: string): Observable<Blob> {
     return this.api.getBlob(`/arsip/${id}/preview`);
   }
 
+  // Mengunduh dokumen yang telah disematkan watermark dinamis (nama pengakses, IP, timestamp)
   downloadWatermarked(id: string): Observable<Blob> {
     return this.api.getBlob(`/arsip/${id}/download`);
   }
 
+  // Mencari dokumen arsip berdasarkan nomor surat atau perihal
   searchArsip(query: string): Observable<{ success: boolean; message?: string; data: ArsipItem[] }> {
     const params = new HttpParams().set('q', query);
     return this.api.get<{ success: boolean; message?: string; data: ArsipItem[] }>('/arsip/search', params);
   }
 
+  // Menghapus arsip (Soft Delete) disertai alasan penghapusan
   deleteArsip(id: string, reason: string): Observable<any> {
     return this.api.delete<any>(`/arsip/${id}`, { alasan_penghapusan: reason });
   }
 
+  // Mengambil log jejak audit (Audit Trail) dokumen arsip
   getArsipLogs(): Observable<{ success: boolean; data: any[] }> {
     return this.api.get<{ success: boolean; data: any[] }>('/arsip/logs');
   }
