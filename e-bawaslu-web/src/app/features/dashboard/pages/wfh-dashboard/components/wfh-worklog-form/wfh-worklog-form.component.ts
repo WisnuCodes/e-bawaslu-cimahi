@@ -8,6 +8,10 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 
+/**
+ * Komponen Formulir Pengajuan Worklog
+ * Menangani pengisian rincian pekerjaan harian pegawai serta unggahan dokumen bukti pendukung.
+ */
 @Component({
   selector: 'app-wfh-worklog-form',
   standalone: true,
@@ -30,6 +34,7 @@ export class WfhWorklogFormComponent {
   @Input() isSubmittingLog = false;
   @Input() isEditMode = false;
   
+  // Mengisi teks rincian aktivitas saat dalam mode ubah (edit)
   @Input() set initialActivity(val: string) {
     if (val !== undefined && val !== null) {
       this.worklogForm.patchValue({ activity: val });
@@ -40,6 +45,7 @@ export class WfhWorklogFormComponent {
   @Output() cancelEditEvent = new EventEmitter<void>();
 
   private fb = inject(FormBuilder);
+  // Formulir reaktif dengan validasi wajib diisi dan panjang maksimal 10.000 karakter
   worklogForm: FormGroup = this.fb.group({
     activity: ['', [Validators.required, Validators.pattern(/\S/), Validators.maxLength(10000)]]
   });
@@ -47,6 +53,7 @@ export class WfhWorklogFormComponent {
   selectedFile: File | null = null;
   @ViewChild('fileInput') fileInput!: ElementRef<HTMLInputElement>;
 
+  // Memvalidasi format (PDF, JPG, PNG) dan ukuran berkas lampiran maksimal 2 MB
   onFileSelected(event: Event) {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
@@ -61,6 +68,7 @@ export class WfhWorklogFormComponent {
     this.selectedFile = file;
   }
 
+  // Mengirimkan data laporan kerja ke komponen induk
   onSubmit() {
     if (this.worklogForm.invalid || this.isSubmittingLog || this.fileError) return;
     this.submitWorklog.emit({
@@ -69,10 +77,12 @@ export class WfhWorklogFormComponent {
     });
   }
 
+  // Membatalkan mode pengubahan (edit) formulir
   onCancelEdit() {
     this.cancelEditEvent.emit();
   }
 
+  // Mengosongkan isian formulir dan menghapus pilihan berkas
   resetForm() {
     this.fileError = '';
     this.worklogForm.reset();

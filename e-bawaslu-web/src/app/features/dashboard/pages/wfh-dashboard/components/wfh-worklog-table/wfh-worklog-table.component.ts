@@ -14,6 +14,11 @@ import { MatDatepickerModule } from '@angular/material/datepicker';
 import { MatNativeDateModule } from '@angular/material/core';
 import { MatMenuModule } from '@angular/material/menu';
 
+/**
+ * Komponen Tabel Laporan Kerja Harian (Worklog)
+ * Menampilkan daftar aktivitas pegawai, berkas lampiran bukti kerja, status persetujuan atasan (approval),
+ * serta aksi persetujuan (Approved/Revised) dan filter pencarian.
+ */
 @Component({
   selector: 'app-wfh-worklog-table',
   standalone: true,
@@ -56,10 +61,12 @@ export class WfhWorklogTableComponent implements AfterViewInit {
 
   dataSource = new MatTableDataSource<any>([]);
 
+  // Menginisialisasi paginator setelah view selesai dimuat
   ngAfterViewInit() {
     this.dataSource.paginator = this.paginator;
   }
 
+  // Memfilter data tabel worklog berdasarkan kata kunci pencarian
   applyFilter(event: Event) {
     const filterValue = (event.target as HTMLInputElement).value;
     this.dataSource.filter = filterValue.trim().toLowerCase();
@@ -68,32 +75,39 @@ export class WfhWorklogTableComponent implements AfterViewInit {
     }
   }
 
+  // Mengirim event filter rentang tanggal pelaksanaan kerja ke komponen induk
   onFilterDate() {
     this.filterDate.emit({ startDate: this.startDate, endDate: this.endDate });
   }
 
+  // Mengosongkan filter tanggal dan memuat ulang seluruh riwayat laporan kerja
   clearDateFilter() {
     this.startDate = null;
     this.endDate = null;
     this.onFilterDate();
   }
 
+  // Memicu proses ekspor data laporan kerja ke berkas CSV
   onExport() {
     this.exportToCSV.emit();
   }
 
+  // Memilih item laporan kerja untuk diedit
   onEdit(row: any) {
     this.editWorklog.emit(row);
   }
 
+  // Memicu penghapusan laporan kerja
   onDelete(id: string) {
     this.deleteWorklog.emit(id);
   }
 
+  // Mengirim event persetujuan (Approved) atau permintaan perbaikan (Revised) ke atasan
   onApprove(id: string, status: 'Approved' | 'Revised') {
     this.approveWorklog.emit({ id, status });
   }
 
+  // Menghasilkan URL lengkap berkas lampiran bukti kerja dari penyimpanan storage backend
   getAttachmentUrl(path: string | null): string {
     if (!path) return '';
     if (/^https?:\/\//i.test(path)) return path;

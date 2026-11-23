@@ -6,6 +6,9 @@ import { MatDialog } from '@angular/material/dialog';
 import { finalize } from 'rxjs/operators';
 import { ConfirmDialogComponent } from '../../../../shared/components/molecules/confirm-dialog/confirm-dialog.component';
 
+/**
+ * Interface struktur state untuk modul presensi
+ */
 export interface PresensiState {
   data: any[];
   isLoading: boolean;
@@ -24,6 +27,9 @@ export interface PresensiState {
   keteranganLibur: string | null;
 }
 
+/**
+ * Interface struktur state untuk modul worklog (laporan kerja harian)
+ */
 export interface WorklogState {
   data: any[];
   isLoading: boolean;
@@ -33,10 +39,17 @@ export interface WorklogState {
   isSubmitting: boolean;
 }
 
+/**
+ * Interface struktur state untuk formulir pengajuan izin/sakit
+ */
 export interface IzinState {
   isSubmitting: boolean;
 }
 
+/**
+ * Facade State Management Dashboard WFH/WFO
+ * Mengelola state reaktif (Angular Signals) dan menghubungkan komponen UI dengan HTTP Service backend.
+ */
 @Injectable({ providedIn: 'root' })
 export class WfhDashboardFacade {
   private wfhService = inject(WfhService);
@@ -45,7 +58,7 @@ export class WfhDashboardFacade {
   private dialog = inject(MatDialog);
   private destroyRef = inject(DestroyRef);
 
-  // State Signals
+  // Sinyal State Reaktif (Angular Signals)
   private statePresensi = signal<PresensiState>({
     data: [], isLoading: false, error: null, startDate: null, endDate: null,
     isCheckedIn: false, isCheckedOut: false, presensiId: null, absence: null,
@@ -60,7 +73,7 @@ export class WfhDashboardFacade {
 
   private stateIzin = signal<IzinState>({ isSubmitting: false });
 
-  // Computed Selectors
+  // Selector Komputasi (Computed Signals) untuk Komponen UI
   presensiData = computed(() => this.statePresensi().data);
   presensiIsLoading = computed(() => this.statePresensi().isLoading);
   absence = computed(() => this.statePresensi().absence);
@@ -84,7 +97,7 @@ export class WfhDashboardFacade {
 
   isSubmittingIzin = computed(() => this.stateIzin().isSubmitting);
 
-  // Permissions/Auth Selectors
+  // Selector Hak Akses & Peran Pengguna (RBAC)
   isAdmin = computed(() => this.authService.isAdmin);
   isPTPS = computed(() => {
     const user = this.authService.currentUser();
@@ -95,16 +108,20 @@ export class WfhDashboardFacade {
   canViewOthersWorklog = computed(() => this.authService.isAdmin || this.authService.isPimpinan || this.authService.isKepalaDivisi);
   currentUser = computed(() => this.authService.currentUser());
 
+  // Menampilkan notifikasi popup (snackBar) ke layar pengguna
   private showMessage(message: string) {
     this.snackBar.open(message, 'Tutup', { duration: 6000, horizontalPosition: 'end', verticalPosition: 'bottom' });
   }
 
+  // Helper konversi objek Date ke format string tanggal "YYYY-MM-DD"
   private dateOnly(date: Date | null): string | undefined {
     if (!date) return undefined;
     return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
   }
 
-  // Action Methods
+  // Metode Aksi (Pemanggilan API & Orkestrasi State)
+
+  // Memuat status kehadiran dan informasi hari libur nasional untuk hari ini
   loadStatusHariIni() {
     this.wfhService.getStatusHariIni().subscribe({
       next: (res) => {
@@ -118,6 +135,7 @@ export class WfhDashboardFacade {
     });
   }
 
+  // Memuat daftar riwayat presensi pegawai dengan filter rentang tanggal
   loadPresensi(startDate?: Date | null, endDate?: Date | null) {
     this.statePresensi.update(s => ({ ...s, isLoading: true, startDate: startDate !== undefined ? startDate : s.startDate, endDate: endDate !== undefined ? endDate : s.endDate }));
     const sDate = this.dateOnly(this.statePresensi().startDate);
@@ -144,6 +162,7 @@ export class WfhDashboardFacade {
       });
   }
 
+  // Memuat daftar laporan kerja harian (worklog) pegawai
   loadWorklogs(startDate?: Date | null, endDate?: Date | null) {
     this.stateWorklog.update(s => ({ ...s, isLoading: true, startDate: startDate !== undefined ? startDate : s.startDate, endDate: endDate !== undefined ? endDate : s.endDate }));
     const sDate = this.dateOnly(this.stateWorklog().startDate);
@@ -161,6 +180,7 @@ export class WfhDashboardFacade {
       });
   }
 
+  // Memproses absensi masuk (check-in) dengan foto swafoto dan koordinat GPS
   processCheckin(file: File, coords: string) {
     this.statePresensi.update(s => ({ ...s, isCheckingIn: true, isGettingLocation: false }));
     const formData = new FormData();
@@ -181,6 +201,7 @@ export class WfhDashboardFacade {
     });
   }
 
+  // Memproses absensi pulang (check-out) dengan foto swafoto dan koordinat GPS
   processCheckout(file: File, coords: string) {
     this.statePresensi.update(s => ({ ...s, isCheckingOut: true, isGettingLocation: false }));
     const formData = new FormData();
@@ -202,10 +223,12 @@ export class WfhDashboardFacade {
     });
   }
 
+  // Mengatur status indikator loading saat mendeteksi koordinat GPS
   setGettingLocation(status: boolean) {
     this.statePresensi.update(s => ({ ...s, isGettingLocation: status }));
   }
 
+  // Mengajukan laporan kerja harian (worklog) baru beserta berkas lampiran
   submitWorklog(activity: string, file: File | null) {
     this.stateWorklog.update(s => ({ ...s, isSubmitting: true }));
     const formData = new FormData();
@@ -218,6 +241,7 @@ export class WfhDashboardFacade {
     );
   }
 
+  // Memperbarui isi laporan kerja harian yang telah diajukan
   updateWorklog(id: string, activity: string, file: File | null) {
     this.stateWorklog.update(s => ({ ...s, isSubmitting: true }));
     const formData = new FormData();
@@ -229,14 +253,17 @@ export class WfhDashboardFacade {
     );
   }
 
+  // Menghapus laporan kerja harian
   deleteWorklog(id: string) {
     return this.wfhService.deleteWorklog(id);
   }
 
+  // Menyetujui atau meminta revisi laporan kerja harian oleh atasan
   approveWorklog(id: string, status: 'Approved' | 'Revised', notes?: string) {
     return this.wfhService.approveWorklog(id, status, notes);
   }
 
+  // Mengajukan permohonan izin atau sakit disertai dokumen surat bukti
   submitIzin(jenisIzin: string, keterangan: string, file: File) {
     this.stateIzin.update(s => ({ ...s, isSubmitting: true }));
     const formData = new FormData();
@@ -249,10 +276,12 @@ export class WfhDashboardFacade {
     );
   }
 
+  // Mengubah status presensi pegawai (khusus wewenang Admin)
   updatePresensiStatus(id: string, statusCI: string, statusCO: string) {
     return this.wfhService.updatePresensi(id, { status_ci: statusCI, status_co: statusCO });
   }
 
+  // Menghapus catatan presensi (khusus wewenang Admin/Pimpinan)
   deletePresensi(id: string) {
     return this.wfhService.deletePresensi(id);
   }

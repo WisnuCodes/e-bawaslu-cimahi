@@ -14,6 +14,11 @@ import { MatPaginatorModule, MatPaginator } from '@angular/material/paginator';
 import { MatDatepickerModule } from '@angular/material/datepicker';
 import { MatNativeDateModule } from '@angular/material/core';
 
+/**
+ * Komponen Tabel Riwayat Presensi Pegawai
+ * Menampilkan log kehadiran (check-in/check-out), bukti foto selfie, koordinat lokasi,
+ * serta fasilitas filter tanggal, pencarian, dan ekspor CSV.
+ */
 @Component({
   selector: 'app-wfh-presensi-table',
   standalone: true,
@@ -61,10 +66,12 @@ export class WfhPresensiTableComponent implements AfterViewInit {
 
   dataSource = new MatTableDataSource<any>([]);
 
+  // Menginisialisasi paginator setelah view selesai dimuat
   ngAfterViewInit() {
     this.dataSource.paginator = this.paginator;
   }
 
+  // Memfilter data tabel presensi berdasarkan kata kunci pencarian
   applyFilter(event: Event) {
     const filterValue = (event.target as HTMLInputElement).value;
     this.dataSource.filter = filterValue.trim().toLowerCase();
@@ -73,28 +80,34 @@ export class WfhPresensiTableComponent implements AfterViewInit {
     }
   }
 
+  // Mengirim event filter rentang tanggal ke komponen induk
   onFilterDate() {
     this.filterDate.emit({ startDate: this.startDate, endDate: this.endDate });
   }
 
+  // Mengosongkan filter tanggal dan memuat ulang seluruh riwayat
   clearDateFilter() {
     this.startDate = null;
     this.endDate = null;
     this.onFilterDate();
   }
 
+  // Memicu proses ekspor data tabel presensi ke berkas CSV
   onExport() {
     this.exportToCSV.emit();
   }
 
+  // Masuk ke mode ubah status presensi
   onEdit(row: any) {
     this.editPresensi.emit(row);
   }
 
+  // Memicu penghapusan catatan presensi
   onDelete(id: string) {
     this.deletePresensi.emit(id);
   }
 
+  // Menyimpan perubahan status check-in / check-out presensi
   onSave(id: string) {
     this.savePresensiEvent.emit({
       id,
@@ -103,14 +116,17 @@ export class WfhPresensiTableComponent implements AfterViewInit {
     });
   }
 
+  // Membatalkan mode pengubahan status presensi
   onCancel() {
     this.cancelEditEvent.emit();
   }
 
+  // Memeriksa apakah status absensi merupakan kategori izin, sakit, atau cuti
   isAbsence(row: any): boolean {
     return ['Sakit', 'Izin', 'Cuti'].includes(row.status_ci);
   }
 
+  // Menghasilkan URL lengkap berkas lampiran atau foto dari penyimpanan storage backend
   getAttachmentUrl(path: string | null): string {
     if (!path) return '';
     if (/^https?:\/\//i.test(path)) return path;
@@ -119,9 +135,10 @@ export class WfhPresensiTableComponent implements AfterViewInit {
     return `${baseUrl}/storage/${relativePath}`;
   }
 
+  // Mengonversi string tanggal ke objek Date dengan kompatibilitas browser Safari dan iOS
   safeDate(dateStr: string | null): Date | null {
     if (!dateStr) return null;
-    // Replace space with T for Safari/iOS compatibility
+    // Ganti spasi dengan huruf 'T' agar kompatibel dengan parser ISO date di browser Safari / iOS
     const safeStr = dateStr.replace(' ', 'T');
     return new Date(safeStr);
   }
