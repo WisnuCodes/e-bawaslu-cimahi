@@ -4,12 +4,11 @@ import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
-import { ButtonComponent } from '../../../../../../shared/components/atoms/button/button.component';
 
 @Component({
   selector: 'app-wfh-presensi-action',
   standalone: true,
-  imports: [CommonModule, MatCardModule, MatIconModule, MatButtonModule, MatProgressSpinnerModule, ButtonComponent],
+  imports: [CommonModule, MatCardModule, MatIconModule, MatButtonModule, MatProgressSpinnerModule],
   templateUrl: './wfh-presensi-action.component.html',
   styleUrl: './wfh-presensi-action.component.css'
 })
@@ -39,14 +38,16 @@ export class WfhPresensiActionComponent implements OnDestroy {
     this.stopLocalCamera();
   }
 
+  // Membuka modal kamera untuk absensi masuk atau pulang
   onOpenCamera(mode: 'checkin' | 'checkout') {
     this.openCamera.emit(mode);
-    // Let angular render the video element first
+    // Berikan jeda sejenak agar Angular selesai me-render elemen video di DOM
     setTimeout(() => {
       this.startLocalCamera();
     }, 100);
   }
 
+  // Mengakses stream video kamera depan (webcam)
   private startLocalCamera() {
     if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
       navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' } })
@@ -59,11 +60,11 @@ export class WfhPresensiActionComponent implements OnDestroy {
         })
         .catch(err => {
           console.error('Gagal mengakses kamera:', err);
-          // Could emit an error event here
         });
     }
   }
 
+  // Menghentikan stream kamera lokal
   private stopLocalCamera() {
     if (this.mediaStream) {
       this.mediaStream.getTracks().forEach(track => track.stop());
@@ -76,6 +77,7 @@ export class WfhPresensiActionComponent implements OnDestroy {
     this.stopCamera.emit();
   }
 
+  // Mengambil gambar foto selfie dari frame video canvas dengan watermark timestamp
   onCapturePhoto() {
     if (!this.videoElement || !this.canvasElement) return;
 
@@ -122,7 +124,7 @@ export class WfhPresensiActionComponent implements OnDestroy {
         if (blob) {
           const file = new File([blob], 'selfie.jpg', { type: 'image/jpeg' });
           this.stopLocalCamera();
-          this.stopCamera.emit(); // Inform parent to close camera view
+          this.stopCamera.emit(); // Beritahu komponen induk untuk menutup tampilan kamera
           this.capturePhotoEvent.emit(file);
         }
       }, 'image/jpeg', 0.7);
