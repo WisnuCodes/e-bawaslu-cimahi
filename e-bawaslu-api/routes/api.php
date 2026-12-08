@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\WFH\PresensiController;
 use App\Http\Controllers\Api\WFH\WorklogController;
 
 use App\Http\Controllers\Api\Arsip\ArsipController;
+use App\Http\Controllers\Api\Disposisi\DisposisiController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\MasterDataController;
 use App\Http\Controllers\Api\C1\C1Controller;
@@ -81,6 +82,21 @@ Route::middleware('auth:api')->group(function () {
         Route::get('/{id}/preview', [ArsipController::class, 'preview']); // Pratinjau Dokumen Digital Inline
         Route::get('/{id}/download', [ArsipController::class, 'download']); // Download w/ Watermark
         Route::delete('/{id}', [ArsipController::class, 'destroy']); // Soft Delete w/ Reason
+    });
+
+    // Modul E-Disposisi Persuratan Berjenjang (Capstone Sprint 1)
+    Route::prefix('disposisi')->group(function () {
+        Route::get('/penerima', [DisposisiController::class, 'penerima']);
+        Route::get('/inbox', [DisposisiController::class, 'inbox']);
+        Route::get('/dokumen/{dokumenId}', [DisposisiController::class, 'byDokumen']);
+        Route::post('/', [DisposisiController::class, 'store']);
+        Route::get('/{id}', [DisposisiController::class, 'show']);
+        Route::post('/{id}/teruskan', [DisposisiController::class, 'forward']);
+        Route::patch('/{id}/read', [DisposisiController::class, 'markRead']);
+        Route::patch('/{id}/status', [DisposisiController::class, 'updateStatus']);
+        Route::post('/{id}/status', [DisposisiController::class, 'updateStatus']); // Dukungan multipart upload bukti
+        Route::patch('/{id}/cancel', [DisposisiController::class, 'cancel']);
+        Route::get('/{id}/bukti', [DisposisiController::class, 'downloadBukti']);
     });
 
     // C1 (P2H) Module Routes

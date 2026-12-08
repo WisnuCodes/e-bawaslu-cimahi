@@ -19,15 +19,25 @@ class AuditTrailMiddleware
         $response = $next($request);
 
         if ($request->method() !== 'GET') {
-            $payload = json_encode($request->except(['password', 'password_confirmation', 'document', 'selfie', 'file_c1', 'file_dokumen', 'attachment']));
-            
+            $payload = json_encode($request->except([
+                'password',
+                'password_confirmation',
+                'document',
+                'selfie',
+                'file_c1',
+                'file_dokumen',
+                'file_bukti',
+                'file_pdf',
+                'attachment',
+            ]));
+
             \App\Models\AuditLog::create([
                 'log_id' => (string) \Illuminate\Support\Str::uuid(),
                 'actor_id' => $request->user()?->user_id,
                 'action' => $request->method(),
-                'target_entity' => $request->path(),
+                'target_entity' => substr($request->path(), 0, 100),
                 'ip_address' => $request->ip(),
-                'reason' => 'Payload: ' . substr($payload, 0, 500),
+                'reason' => 'Payload: ' . substr((string) $payload, 0, 500),
                 'timestamp' => \Carbon\Carbon::now(),
             ]);
         }
