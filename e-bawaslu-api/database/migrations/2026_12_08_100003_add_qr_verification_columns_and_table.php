@@ -77,6 +77,19 @@ return new class extends Migration
         Schema::dropIfExists('qr_verifikasi_dokumen');
 
         Schema::table('arsip_dokumen', function (Blueprint $table) {
+            // Hapus indeks dan foreign key terlebih dahulu sebelum menghapus kolom (syarat SQLite & PostgreSQL)
+            if (Schema::hasColumn('arsip_dokumen', 'document_hash')) {
+                try {
+                    $table->dropIndex(['document_hash']);
+                } catch (\Throwable $e) {
+                }
+            }
+            if (Schema::hasColumn('arsip_dokumen', 'qr_verification_token')) {
+                try {
+                    $table->dropUnique(['qr_verification_token']);
+                } catch (\Throwable $e) {
+                }
+            }
             if (Schema::hasColumn('arsip_dokumen', 'signed_by_id')) {
                 try {
                     $table->dropForeign(['signed_by_id']);
