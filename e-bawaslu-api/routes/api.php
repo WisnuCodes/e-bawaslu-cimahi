@@ -84,13 +84,15 @@ Route::middleware('auth:api')->group(function () {
         Route::delete('/{id}', [ArsipController::class, 'destroy']); // Soft Delete w/ Reason
     });
 
-    // Modul E-Disposisi Persuratan Berjenjang (Capstone Sprint 1)
+    // Modul E-Disposisi Persuratan Berjenjang (Capstone Sprint 1 & Sprint 2)
     Route::prefix('disposisi')->group(function () {
         Route::get('/penerima', [DisposisiController::class, 'penerima']);
         Route::get('/inbox', [DisposisiController::class, 'inbox']);
         Route::get('/dokumen/{dokumenId}', [DisposisiController::class, 'byDokumen']);
+        Route::get('/dokumen/{dokumenId}/lembar-pdf', [DisposisiController::class, 'lembarPdfByDokumen']);
         Route::post('/', [DisposisiController::class, 'store']);
         Route::get('/{id}', [DisposisiController::class, 'show']);
+        Route::get('/{id}/lembar-pdf', [DisposisiController::class, 'lembarPdf']);
         Route::post('/{id}/teruskan', [DisposisiController::class, 'forward']);
         Route::patch('/{id}/read', [DisposisiController::class, 'markRead']);
         Route::patch('/{id}/status', [DisposisiController::class, 'updateStatus']);

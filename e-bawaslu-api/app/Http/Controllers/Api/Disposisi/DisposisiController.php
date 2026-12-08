@@ -8,6 +8,7 @@ use App\Http\Requests\Disposisi\StoreDisposisiRequest;
 use App\Http\Requests\Disposisi\UpdateDisposisiStatusRequest;
 use App\Models\DisposisiSurat;
 use App\Services\DisposisiService;
+use App\Services\LembarDisposisiPdfService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -15,10 +16,15 @@ class DisposisiController extends Controller
 {
     // Service inti untuk mengelola alur disposisi persuratan berjenjang
     protected DisposisiService $disposisiService;
+    // Service cetak otomatis PDF Lembar Disposisi resmi Bawaslu
+    protected LembarDisposisiPdfService $pdfService;
 
-    public function __construct(DisposisiService $disposisiService)
-    {
+    public function __construct(
+        DisposisiService $disposisiService,
+        LembarDisposisiPdfService $pdfService
+    ) {
         $this->disposisiService = $disposisiService;
+        $this->pdfService = $pdfService;
     }
 
     /**
@@ -217,6 +223,48 @@ class DisposisiController extends Controller
         return response()->file($info['full_path'], [
             'Content-Type' => $mime,
             'Content-Disposition' => 'inline; filename="' . $fileName . '"',
+        ]);
+    }
+
+    /**
+     * Menghasilkan dan mengunduh PDF Lembar Disposisi Resmi berdasarkan ID disposisi.
+     */
+    public function lembarPdf(Request $request, string $id)
+    {
+        $result = $this->pdfService->generateFromDisposisi(
+            $request->user(),
+            $id,
+            $request->ip() ?: '127.0.0.1'
+        );
+
+        return response($result['pdf_binary'], 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="' . $result['filename'] . '"',
+            'Content-Length' => strlen($result['pdf_binary']),
+            'X-QR-Verification-Token' => $result['token'],
+            'X-Document-Hash-SHA256' => $result['document_hash'],
+            'Cache-Control' => 'no-cache, private',
+        ]);
+    }
+
+    /**
+     * Menghasilkan dan mengunduh PDF Lembar Disposisi Resmi berdasarkan ID dokumen Surat Masuk.
+     */
+    public function lembarPdfByDokumen(Request $request, string $dokumenId)
+    {
+        $result = $this->pdfService->generateFromDokumen(
+            $request->user(),
+            $dokumenId,
+            $request->ip() ?: '127.0.0.1'
+        );
+
+        return response($result['pdf_binary'], 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="' . $result['filename'] . '"',
+            'Content-Length' => strlen($result['pdf_binary']),
+            'X-QR-Verification-Token' => $result['token'],
+            'X-Document-Hash-SHA256' => $result['document_hash'],
+            'Cache-Control' => 'no-cache, private',
         ]);
     }
 }
