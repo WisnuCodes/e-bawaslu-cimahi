@@ -28,6 +28,18 @@ class ArsipController extends Controller
     {
         $query = Arsip::query();
 
+        // Muat relasi pengesahan QR dan hitungan disposisi secara backward-compatible
+        if (\Illuminate\Support\Facades\Schema::hasColumn('arsip_dokumen', 'signed_by_id')) {
+            $userCols = \Illuminate\Support\Facades\Schema::hasColumn('users', 'name')
+                ? 'user_id,username,name,role'
+                : 'user_id,username,role';
+            $query->with(['signedBy:' . $userCols]);
+        }
+
+        if (\Illuminate\Support\Facades\Schema::hasTable('disposisi_surat')) {
+            $query->withCount('disposisi');
+        }
+
         // Filter berdasarkan divisi pemilik arsip
         if ($request->has('divisi_id')) {
             $query->where('divisi_id', $request->divisi_id);
@@ -334,11 +346,25 @@ class ArsipController extends Controller
         ], 200);
     }
 
-    // Mengambil 100 catatan log aktivitas arsip terakhir
+    // Mengambil 100 catatan log aktivitas arsip, disposisi, dan pengesahan QR terakhir
     public function logs(Request $request)
     {
         $logs = AuditLog::with('user')
-            ->whereIn('action', ['UPLOAD_ARSIP', 'DOWNLOAD_ARSIP', 'EDIT_ARSIP', 'DELETE_ARSIP', 'VIEW_ARSIP'])
+            ->whereIn('action', [
+                'UPLOAD_ARSIP',
+                'DOWNLOAD_ARSIP',
+                'EDIT_ARSIP',
+                'DELETE_ARSIP',
+                'VIEW_ARSIP',
+                'CREATE_DISPOSISI',
+                'FORWARD_DISPOSISI',
+                'READ_DISPOSISI',
+                'UPDATE_DISPOSISI_STATUS',
+                'COMPLETE_DISPOSISI',
+                'CANCEL_DISPOSISI',
+                'PRINT_LEMBAR_DISPOSISI',
+                'SIGN_QR_ARSIP',
+            ])
             ->orderBy('timestamp', 'desc')
             ->limit(100)
             ->get();

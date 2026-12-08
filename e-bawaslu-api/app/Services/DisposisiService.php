@@ -3,13 +3,14 @@
 namespace App\Services;
 
 use App\Models\Arsip;
+use App\Models\AuditLog;
 use App\Models\DisposisiSurat;
 use App\Models\RiwayatDisposisi;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
@@ -17,6 +18,13 @@ use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 
 class DisposisiService
 {
+    // Layanan pengiriman notifikasi WhatsApp otomatis melalui gateway Fonnte
+    protected FonnteService $fonnteService;
+
+    public function __construct(FonnteService $fonnteService)
+    {
+        $this->fonnteService = $fonnteService;
+    }
     /**
      * Memeriksa apakah pengguna berhak melihat suatu rekaman disposisi.
      * Dokumen disposisi bersifat RAHASIA hanya dapat diakses pengirim, penerima langsung, dan Super Admin.
@@ -219,19 +227,99 @@ class DisposisiService
     }
 
     /**
-     * Hook ekstensi pasca pembuatan disposisi (diperluas pada integrasi Fonnte & Audit Trail).
+     * Hook ekstensi pasca pembuatan disposisi:
+     * 1) Mencatat aktivitas ke tabel audit_log_trail eksisting.
+     * 2) Mengirim notifikasi WhatsApp otomatis via FonnteService secara non-blocking (try-catch).
      */
     protected function afterCreateHooks(User $actor, DisposisiSurat $disposisi, bool $isSubDisposisi, string $ip): array
     {
-        return [];
+        $action = $isSubDisposisi ? 'FORWARD_DISPOSISI' : 'CREATE_DISPOSISI';
+        $noSurat = $disposisi->arsip?->no_surat ?? '-';
+        $penerimaNama = $disposisi->penerima?->getDisplayName() ?? '-';
+
+        // Catat aktivitas ke audit_log_trail secara aman
+        $this->recordAuditLog(
+            $actor,
+            $action,
+            'disposisi:' . $disposisi->id,
+            sprintf(
+                '%s surat %s kepada %s (Sifat: %s)',
+                $isSubDisposisi ? 'Penerusan sub-disposisi' : 'Pembuatan disposisi',
+                $noSurat,
+                $penerimaNama,
+                $disposisi->sifat
+            ),
+            $ip
+        );
+
+        // Kirim notifikasi WhatsApp otomatis via FonnteService secara non-blocking (try-catch)
+        $waNotified = false;
+        $waInfo = 'Nomor WhatsApp penerima belum terdaftar.';
+        $targetPhone = trim((string) ($disposisi->penerima?->whatsapp_number ?? ''));
+
+        if ($targetPhone !== '') {
+            try {
+                $frontendBase = rtrim((string) config('app.frontend_url', 'http://localhost:4200'), '/');
+                $batasWaktuLabel = $disposisi->batas_waktu
+                    ? $disposisi->batas_waktu->copy()->timezone('Asia/Jakarta')->format('d/m/Y H:i') . ' WIB'
+                    : 'Tidak ditentukan';
+
+                $waResult = $this->fonnteService->sendDisposisiAlert($targetPhone, [
+                    'is_sub_disposisi' => $isSubDisposisi,
+                    'no_surat' => $noSurat,
+                    'perihal' => $disposisi->arsip?->perihal ?? '-',
+                    'pengirim_nama' => $actor->getDisplayName(),
+                    'pengirim_role' => $actor->role,
+                    'sifat' => $disposisi->sifat,
+                    'instruksi' => $disposisi->instruksi,
+                    'batas_waktu' => $batasWaktuLabel,
+                    'app_url' => $frontendBase . '/dashboard/disposisi',
+                ]);
+
+                $waNotified = (bool) ($waResult['success'] ?? false);
+                $waInfo = $waNotified
+                    ? 'Notifikasi WhatsApp berhasil dikirim ke penerima.'
+                    : (string) ($waResult['message'] ?? 'Notifikasi WhatsApp tidak terkirim (API Fonnte tidak aktif/terkonfigurasi).');
+            } catch (\Throwable $e) {
+                // Isolasi kegagalan layanan eksternal agar transaksi database disposisi tetap aman
+                Log::warning('Kegagalan pengiriman notifikasi WA disposisi diabaikan (non-blocking): ' . $e->getMessage());
+                $waNotified = false;
+                $waInfo = 'Notifikasi WhatsApp dilewati karena kendala layanan eksternal.';
+            }
+        }
+
+        return [
+            'whatsapp_notified' => $waNotified,
+            'whatsapp_info' => $waInfo,
+        ];
     }
 
     /**
-     * Hook ekstensi pasca perubahan status disposisi (diperluas pada integrasi Audit Trail).
+     * Hook ekstensi pasca perubahan status disposisi untuk mencatat ke audit_log_trail.
      */
     protected function afterStatusChangedHooks(User $actor, DisposisiSurat $disposisi, string $action, string $reason, string $ip): void
     {
-        // Diimplementasikan untuk audit trail global
+        $this->recordAuditLog($actor, $action, 'disposisi:' . $disposisi->id, $reason, $ip);
+    }
+
+    /**
+     * Helper pencatatan jejak audit ke tabel audit_log_trail eksisting.
+     */
+    protected function recordAuditLog(User $actor, string $action, string $targetEntity, string $reason, string $ip): void
+    {
+        try {
+            AuditLog::create([
+                'log_id' => (string) Str::uuid(),
+                'actor_id' => $actor->user_id,
+                'action' => $action,
+                'target_entity' => substr($targetEntity, 0, 100),
+                'ip_address' => $ip,
+                'reason' => $reason,
+                'timestamp' => Carbon::now(),
+            ]);
+        } catch (\Throwable $e) {
+            Log::warning('Gagal mencatat audit_log_trail untuk disposisi: ' . $e->getMessage());
+        }
     }
 
     /**

@@ -135,6 +135,61 @@ class FonnteService
     }
 
     /**
+     * Kirim notifikasi penugasan disposisi persuratan berjenjang via WhatsApp secara non-blocking.
+     * Kegagalan jaringan pihak ketiga ditangani secara aman dan tidak melempar exception keluar.
+     *
+     * @param string $target Nomor WhatsApp penerima disposisi
+     * @param array<string, mixed> $payload Rincian metadata surat & instruksi disposisi
+     * @return array<string, mixed>
+     */
+    public function sendDisposisiAlert(string $target, array $payload): array
+    {
+        $isSubDisposisi = (bool) ($payload['is_sub_disposisi'] ?? false);
+        $sifat = strtoupper((string) ($payload['sifat'] ?? 'BIASA'));
+        $isRahasia = $sifat === 'RAHASIA';
+
+        $header = $isSubDisposisi
+            ? 'PENERUSAN SUB-DISPOSISI SURAT MASUK'
+            : 'INSTRUKSI DISPOSISI SURAT MASUK BARU';
+
+        $noSurat = (string) ($payload['no_surat'] ?? '-');
+        $perihal = (string) ($payload['perihal'] ?? '-');
+        $pengirimNama = (string) ($payload['pengirim_nama'] ?? '-');
+        $pengirimRole = (string) ($payload['pengirim_role'] ?? '-');
+        $batasWaktu = (string) ($payload['batas_waktu'] ?? 'Tidak ditentukan');
+        $appUrl = (string) ($payload['app_url'] ?? rtrim((string) config('app.frontend_url', 'http://localhost:4200'), '/') . '/dashboard/disposisi');
+
+        // Lindungi kerahasiaan instruksi apabila klasifikasi sifat disposisi adalah RAHASIA
+        $ringkasanInstruksi = $isRahasia
+            ? '[RAHASIA — Silakan login ke Bawaslu e-Office untuk membaca isi instruksi secara aman]'
+            : (string) ($payload['instruksi'] ?? '-');
+
+        $message = "*{$header}*\n"
+            . "BAWASLU KOTA CIMAHI — e-Office\n"
+            . "----------------------------------------\n"
+            . "• *No. Surat:* {$noSurat}\n"
+            . "• *Perihal:* {$perihal}\n"
+            . "• *Dari:* {$pengirimNama} ({$pengirimRole})\n"
+            . "• *Sifat Urgensi:* *{$sifat}*\n"
+            . "• *Batas Waktu:* {$batasWaktu}\n"
+            . "• *Instruksi:* {$ringkasanInstruksi}\n"
+            . "----------------------------------------\n"
+            . "Silakan tindak lanjuti melalui Inbox Disposisi:\n{$appUrl}\n\n"
+            . "_Pesan otomatis dari Sistem Bawaslu e-Office Kota Cimahi_";
+
+        try {
+            return $this->sendMessage($target, $message);
+        } catch (\Throwable $e) {
+            Log::warning('Gagal mengirim notifikasi WhatsApp disposisi (non-blocking): ' . $e->getMessage());
+
+            return [
+                'success' => false,
+                'message' => 'Gagal mengirim notifikasi WhatsApp: ' . $e->getMessage(),
+            ];
+        }
+    }
+
+    /**
      * Cek apakah service Fonnte sudah dikonfigurasi dengan benar
      *
      * @return bool
@@ -162,7 +217,7 @@ class FonnteService
         }
 
         try {
-            $response = Http::withHeaders([
+            $response = Http::timeout(8)->withHeaders([
                 'Authorization' => $this->token,
             ])->post($this->baseUrl . $endpoint, $payload);
 
