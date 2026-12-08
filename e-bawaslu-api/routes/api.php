@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\WFH\PresensiController;
 use App\Http\Controllers\Api\WFH\WorklogController;
 
 use App\Http\Controllers\Api\Arsip\ArsipController;
+use App\Http\Controllers\Api\DigitalSignController;
 use App\Http\Controllers\Api\Disposisi\DisposisiController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\MasterDataController;
@@ -23,6 +24,12 @@ use App\Http\Controllers\Api\UserController;
 Route::middleware('throttle:5,1')->group(function () {
     Route::post('/login', [AuthController::class, 'login']);
     Route::post('/verify-mfa', [AuthController::class, 'verifyMfa']);
+});
+
+// Endpoint Publik Verifikasi Keaslian Dokumen QR-Code (Tanpa Login + Rate Limiting 60 req/menit)
+Route::middleware('throttle:60,1')->prefix('verify-doc')->group(function () {
+    Route::get('/{token}', [DigitalSignController::class, 'verifyPublic']);
+    Route::post('/{token}/check-pdf', [DigitalSignController::class, 'checkPdfIntegrity']);
 });
 
 // Protected API Routes
@@ -81,6 +88,8 @@ Route::middleware('auth:api')->group(function () {
         Route::get('/{id}/versions', [ArsipController::class, 'getVersions']);
         Route::get('/{id}/preview', [ArsipController::class, 'preview']); // Pratinjau Dokumen Digital Inline
         Route::get('/{id}/download', [ArsipController::class, 'download']); // Download w/ Watermark
+        Route::post('/{id}/sign-qr', [DigitalSignController::class, 'signQr']); // Pengesahan & Stamping QR-Code SHA-256
+        Route::get('/{id}/download-signed', [DigitalSignController::class, 'downloadSignedPdf']); // Unduh PDF ter-stamping QR utuh
         Route::delete('/{id}', [ArsipController::class, 'destroy']); // Soft Delete w/ Reason
     });
 
