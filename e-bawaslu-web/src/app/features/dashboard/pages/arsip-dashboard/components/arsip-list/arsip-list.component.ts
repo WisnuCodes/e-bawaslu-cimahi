@@ -14,6 +14,7 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatPaginatorModule, MatPaginator } from '@angular/material/paginator';
 import { ArsipFacade } from '../../arsip.facade';
 import { ArsipItem } from '../../../../../../core/services/arsip/arsip.service';
+import { DigitalSignService, SignQrResponseData } from '../../../../../../core/services/digital-sign/digital-sign.service';
 import { FilePreviewComponent } from '../../../../../../shared/components/molecules/file-preview/file-preview.component';
 import { DisposisiModalComponent, DisposisiTargetDokumen } from '../../../disposisi-dashboard/components/disposisi-modal/disposisi-modal.component';
 import { DisposisiTimelineComponent } from '../../../disposisi-dashboard/components/disposisi-timeline/disposisi-timeline.component';
@@ -47,6 +48,7 @@ import { debounceTime, distinctUntilChanged } from 'rxjs/operators';
 })
 export class ArsipListComponent implements OnInit, OnDestroy {
   public facade = inject(ArsipFacade);
+  private digitalSignService = inject(DigitalSignService);
 
   @ViewChild(MatPaginator) paginator!: MatPaginator;
   @ViewChild('revisiFileInput') revisiFileInput!: ElementRef<HTMLInputElement>;
@@ -65,6 +67,14 @@ export class ArsipListComponent implements OnInit, OnDestroy {
   selectedDisposisiDokumen: DisposisiTargetDokumen | null = null;
   showTimelineModal = false;
   timelineDokumenId: string | null = null;
+
+  // State modal & proses Pengesahan QR-Code Kriptografis SHA-256 (Sprint 2)
+  showSignQrModal = false;
+  signQrTargetDoc: ArsipItem | null = null;
+  isSigningQr = false;
+  signQrResult: SignQrResponseData | null = null;
+  signQrError = '';
+  isDownloadingSigned: { [id: string]: boolean } = {};
 
   private searchSubject = new Subject<string>();
   private searchSubscription?: Subscription;
@@ -244,5 +254,96 @@ export class ArsipListComponent implements OnInit, OnDestroy {
   openDisposisiTimeline(doc: ArsipItem): void {
     this.timelineDokumenId = doc.id;
     this.showTimelineModal = true;
+  }
+
+  // Pengecekan apakah dokumen memenuhi syarat Stamping QR-Code (PDF & kategori persuratan resmi)
+  canGenerateQrForDoc(doc: ArsipItem): boolean {
+    if (!this.facade.authService.canSignQr) return false;
+    const kat = (doc.kategori || '').trim().toLowerCase();
+    const isSignableCategory = [
+      'surat keluar',
+      'surat_keluar',
+      'surat keputusan',
+      'surat_keputusan',
+      'nota dinas',
+      'nota_dinas',
+      'lembar disposisi',
+      'lembar_disposisi'
+    ].includes(kat);
+    const isPdf = (doc.file_path || '').toLowerCase().endsWith('.pdf');
+    return isSignableCategory && isPdf;
+  }
+
+  // Membuka modal Generate QR Sign & Stamp PDF
+  openSignQrModal(doc: ArsipItem): void {
+    this.signQrTargetDoc = doc;
+    this.signQrResult = null;
+    this.signQrError = '';
+    this.showSignQrModal = true;
+  }
+
+  closeSignQrModal(): void {
+    if (this.isSigningQr) return;
+    this.showSignQrModal = false;
+    this.signQrTargetDoc = null;
+    this.signQrResult = null;
+    this.signQrError = '';
+  }
+
+  // Menjalankan proses stamping QR-Code Kriptografis SHA-256 di backend
+  confirmSignQr(): void {
+    if (!this.signQrTargetDoc || this.isSigningQr) return;
+
+    this.isSigningQr = true;
+    this.signQrError = '';
+
+    this.digitalSignService.signQr(this.signQrTargetDoc.id).subscribe({
+      next: res => {
+        this.isSigningQr = false;
+        this.signQrResult = res.data;
+        this.facade.showNotification('Dokumen berhasil disahkan dengan QR-Code Kriptografis (SHA-256)!', 'success');
+        this.facade.loadDocuments();
+        if (this.facade.canViewLogs()) {
+          this.facade.loadLogs();
+        }
+      },
+      error: err => {
+        this.isSigningQr = false;
+        this.signQrError = err.error?.message || 'Gagal melakukan pengesahan QR-Code pada dokumen PDF.';
+        this.facade.showNotification(this.signQrError, 'error');
+      }
+    });
+  }
+
+  // Mengunduh berkas PDF hasil stamping QR-Code (utuh tanpa watermark dinamis agar hash SHA-256 identik)
+  downloadSignedPdf(doc: ArsipItem | { id: string; no_surat: string }): void {
+    if (this.isDownloadingSigned[doc.id]) return;
+    this.isDownloadingSigned[doc.id] = true;
+
+    this.digitalSignService.downloadSignedPdf(doc.id).subscribe({
+      next: blob => {
+        this.isDownloadingSigned[doc.id] = false;
+        const pdfBlob = new Blob([blob], { type: 'application/pdf' });
+        const url = window.URL.createObjectURL(pdfBlob);
+        const a = document.createElement('a');
+        const safeNo = (doc.no_surat || doc.id).replace(/[^A-Za-z0-9_-]/g, '_');
+        a.href = url;
+        a.download = `TERVERIFIKASI_QR_${safeNo}.pdf`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => window.URL.revokeObjectURL(url), 4000);
+      },
+      error: err => {
+        this.isDownloadingSigned[doc.id] = false;
+        this.facade.showNotification(err.error?.message || 'Gagal mengunduh berkas PDF ber-QR.', 'error');
+      }
+    });
+  }
+
+  // Membuka halaman Portal Publik Verifikasi Dokumen (/verify-doc/:token) di tab baru
+  openPublicVerifyPage(token: string | null | undefined): void {
+    if (!token) return;
+    window.open(`/verify-doc/${encodeURIComponent(token)}`, '_blank', 'noopener');
   }
 }

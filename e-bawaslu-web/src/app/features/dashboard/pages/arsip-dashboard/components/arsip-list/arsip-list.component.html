@@ -57,9 +57,12 @@
             <span class="status-chip" >
               {{ doc.kategori || '-' }}
             </span>
-            <div class="doc-extra-badges" *ngIf="isSuratMasuk(doc) && (doc.disposisi_count || 0) > 0">
-              <button type="button" class="mini-disposisi-badge" (click)="openDisposisiTimeline(doc)" matTooltip="Lihat rantai & timeline disposisi">
+            <div class="doc-extra-badges" *ngIf="(isSuratMasuk(doc) && (doc.disposisi_count || 0) > 0) || doc.qr_verification_token">
+              <button type="button" class="mini-disposisi-badge" *ngIf="isSuratMasuk(doc) && (doc.disposisi_count || 0) > 0" (click)="openDisposisiTimeline(doc)" matTooltip="Lihat rantai & timeline disposisi">
                 <mat-icon>account_tree</mat-icon> {{ doc.disposisi_count }} Disposisi
+              </button>
+              <button type="button" class="mini-verified-badge" *ngIf="doc.qr_verification_token" (click)="openPublicVerifyPage(doc.qr_verification_token)" matTooltip="Terverifikasi Digital (SHA-256) — Klik untuk membuka Portal Publik">
+                <mat-icon>verified</mat-icon> Terverifikasi Digital
               </button>
             </div>
           </td>
@@ -126,6 +129,30 @@
               aria-label="Timeline dan Lembar Disposisi"
               (click)="openDisposisiTimeline(doc)">
               <mat-icon>timeline</mat-icon>
+            </button>
+
+            <!-- Unduh PDF Terverifikasi QR-Code (Asli SHA-256 untuk Distribusi & Tamper Check) -->
+            <button
+              mat-icon-button
+              class="btn-qr-download"
+              *ngIf="doc.qr_verification_token && doc.signed_file_url"
+              matTooltip="Unduh PDF Ber-QR (Asli SHA-256)"
+              aria-label="Unduh PDF Ber-QR Asli"
+              [disabled]="isDownloadingSigned[doc.id]"
+              (click)="downloadSignedPdf(doc)">
+              <mat-icon *ngIf="!isDownloadingSigned[doc.id]">verified_user</mat-icon>
+              <mat-progress-spinner *ngIf="isDownloadingSigned[doc.id]" diameter="18" mode="indeterminate"></mat-progress-spinner>
+            </button>
+
+            <!-- Generate QR Sign & Stamp PDF (Khusus Pimpinan / Super Admin untuk Surat Keluar, SK, Nota Dinas) -->
+            <button
+              mat-icon-button
+              class="btn-qr-sign"
+              *ngIf="canGenerateQrForDoc(doc)"
+              [matTooltip]="doc.qr_verification_token ? 'Perbarui Stamping QR-Code SHA-256' : 'Generate QR Sign & Stamp PDF'"
+              aria-label="Generate QR Sign dan Stamp PDF"
+              (click)="openSignQrModal(doc)">
+              <mat-icon>qr_code_2</mat-icon>
             </button>
 
             <!-- Upload Revisi -->
@@ -418,3 +445,81 @@
   [dokumenId]="timelineDokumenId"
   (closed)="showTimelineModal = false">
 </app-disposisi-timeline>
+
+<!-- Modal Generate QR Sign & Stamp PDF (Capstone Sprint 2) -->
+<div class="modal-backdrop" *ngIf="showSignQrModal">
+  <div class="modal-panel qr-sign-modal-panel" role="dialog" aria-modal="true" aria-labelledby="qr-sign-modal-title">
+    <div class="modal-header">
+      <h3 class="modal-title" id="qr-sign-modal-title">
+        <mat-icon class="qr-title-icon">qr_code_2</mat-icon>
+        Pengesahan QR-Code Kriptografis (SHA-256)
+      </h3>
+      <button type="button" mat-icon-button aria-label="Tutup dialog" (click)="closeSignQrModal()">
+        <mat-icon>close</mat-icon>
+      </button>
+    </div>
+
+    <div *ngIf="!signQrResult && signQrTargetDoc as target">
+      <p class="modal-description">
+        Anda akan membubuhkan segel <strong>QR-Code verifikasi publik</strong> dan menghitung sidik jari kriptografis <strong>SHA-256</strong> pada dokumen resmi berikut:
+      </p>
+
+      <div class="qr-target-summary">
+        <div><strong>No. Surat:</strong> {{ target.no_surat }}</div>
+        <div><strong>Kategori:</strong> {{ target.kategori }}</div>
+        <div><strong>Perihal:</strong> {{ target.perihal }}</div>
+      </div>
+
+      <div class="qr-info-note">
+        <mat-icon>security</mat-icon>
+        <span>Setelah disahkan, berkas PDF hasil stamping akan disimpan dengan hash <code>SHA-256</code> (64 karakter hex) dan dokumen akan otomatis dikunci (<em>locked</em>) demi menjaga keutuhan integritas biner.</span>
+      </div>
+
+      <div class="file-error-alert" *ngIf="signQrError" role="alert">
+        <mat-icon>error_outline</mat-icon>
+        <span>{{ signQrError }}</span>
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" mat-stroked-button (click)="closeSignQrModal()" [disabled]="isSigningQr">Batal</button>
+        <button type="button" mat-flat-button color="primary" [disabled]="isSigningQr" (click)="confirmSignQr()">
+          <mat-icon *ngIf="!isSigningQr">qr_code_2</mat-icon>
+          <mat-progress-spinner class="button-spinner" *ngIf="isSigningQr" diameter="18" mode="indeterminate"></mat-progress-spinner>
+          {{ isSigningQr ? 'Menyematkan QR & Menghitung SHA-256...' : 'Generate QR Sign & Stamp PDF' }}
+        </button>
+      </div>
+    </div>
+
+    <!-- Hasil Sukses Stamping QR -->
+    <div *ngIf="signQrResult as res" class="qr-result-box">
+      <div class="qr-success-banner">
+        <mat-icon>verified_user</mat-icon>
+        <div>
+          <h4>Dokumen Berhasil Disahkan secara Elektronik!</h4>
+          <p>Segel QR-Code telah disematkan pada halaman terakhir ({{ res.page_count }} halaman) dan tercatat pada portal publik.</p>
+        </div>
+      </div>
+
+      <div class="qr-meta-details">
+        <div><strong>No. Surat:</strong> {{ res.no_surat }}</div>
+        <div><strong>Pengesah:</strong> {{ res.signed_by.name }} ({{ res.signed_by.role }})</div>
+        <div><strong>Waktu Pengesahan:</strong> {{ res.signed_at_wib }}</div>
+        <div><strong>Token QR:</strong> <code class="mono-inline">{{ res.qr_verification_token }}</code></div>
+        <div>
+          <strong>Hash SHA-256 (64-hex):</strong>
+          <code class="mono-block">{{ res.document_hash }}</code>
+        </div>
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" mat-stroked-button (click)="openPublicVerifyPage(res.qr_verification_token)">
+          <mat-icon>open_in_new</mat-icon> Buka Portal Verifikasi Publik
+        </button>
+        <button type="button" mat-flat-button color="accent" (click)="downloadSignedPdf({ id: res.arsip_id, no_surat: res.no_surat })">
+          <mat-icon>file_download</mat-icon> Unduh PDF Ber-QR (Asli)
+        </button>
+        <button type="button" mat-flat-button color="primary" (click)="closeSignQrModal()">Selesai</button>
+      </div>
+    </div>
+  </div>
+</div>

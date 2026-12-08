@@ -2,6 +2,16 @@ import { Routes } from '@angular/router';
 import { authGuard } from './core/guards/auth.guard';
 
 export const routes: Routes = [
+  // Portal Publik Verifikasi Keaslian Dokumen QR-Code (Tanpa Login)
+  {
+    path: 'verify-doc/:token',
+    loadComponent: () => import('./features/public/pages/verify-doc/verify-doc.component').then(m => m.VerifyDocComponent)
+  },
+  {
+    path: 'verify/:token',
+    redirectTo: 'verify-doc/:token',
+    pathMatch: 'full'
+  },
   {
     path: 'auth',
     loadComponent: () => import('./shared/components/templates/auth-layout/auth-layout.component').then(m => m.AuthLayoutComponent),

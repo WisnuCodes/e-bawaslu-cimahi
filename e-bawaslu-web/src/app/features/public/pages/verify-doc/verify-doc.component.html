@@ -1,0 +1,228 @@
+<div class="verify-page-shell">
+  <!-- Header Resmi Instansi -->
+  <header class="public-header">
+    <div class="header-inner">
+      <div class="brand">
+        <img src="assets/icon/logo-bawaslu-cimahi.png" alt="Logo Bawaslu Kota Cimahi" class="brand-logo">
+        <div class="brand-text">
+          <div class="brand-title">BAWASLU KOTA CIMAHI</div>
+          <div class="brand-sub">Portal Resmi Verifikasi Dokumen Elektronik (QR-Code &amp; SHA-256)</div>
+        </div>
+      </div>
+      <a routerLink="/auth/login" class="login-link">
+        <mat-icon>login</mat-icon>
+        <span>Masuk e-Office</span>
+      </a>
+    </div>
+  </header>
+
+  <main class="verify-container">
+    <!-- Loading State -->
+    <section class="status-card loading-card" *ngIf="isLoading">
+      <mat-progress-spinner diameter="44" mode="indeterminate"></mat-progress-spinner>
+      <h2>Memverifikasi Keaslian Dokumen...</h2>
+      <p>Sistem sedang mencocokkan token QR-Code dengan registri kriptografis Bawaslu Kota Cimahi.</p>
+    </section>
+
+    <!-- STATE VALID: DOKUMEN ASLI & TERVERIFIKASI (HIJAU) -->
+    <ng-container *ngIf="!isLoading && isValid && docData as doc">
+      <section class="status-banner banner-valid">
+        <div class="banner-icon">
+          <mat-icon>verified_user</mat-icon>
+        </div>
+        <div class="banner-body">
+          <span class="seal-pill">SHA-256 CRYPTOGRAPHIC SEAL</span>
+          <h1>DOKUMEN ASLI &amp; TERVERIFIKASI</h1>
+          <p>
+            Dokumen ini tercatat secara sah pada sistem <strong>{{ doc.instansi }}</strong> dan telah disahkan secara elektronik.
+          </p>
+          <div class="verify-counter">
+            <mat-icon>visibility</mat-icon>
+            Telah diverifikasi publik sebanyak <strong>{{ doc.verified_count }}</strong> kali
+          </div>
+        </div>
+      </section>
+
+      <!-- Kartu Rincian Metadata Surat -->
+      <section class="info-card">
+        <div class="card-heading">
+          <mat-icon>description</mat-icon>
+          <h2>Rincian Metadata Dokumen Resmi</h2>
+        </div>
+
+        <div class="meta-table-wrap">
+          <table class="meta-table">
+            <tbody>
+              <tr>
+                <th>Nomor Surat / Referensi</th>
+                <td><strong>{{ doc.no_surat }}</strong></td>
+              </tr>
+              <tr>
+                <th>Jenis / Kategori Dokumen</th>
+                <td>
+                  <span class="category-chip">{{ doc.jenis_dokumen }}</span>
+                </td>
+              </tr>
+              <tr>
+                <th>Perihal</th>
+                <td>{{ doc.perihal }}</td>
+              </tr>
+              <tr>
+                <th>Tanggal Surat</th>
+                <td>{{ doc.tgl_surat ? (doc.tgl_surat | date:'dd MMMM yyyy') : '-' }}</td>
+              </tr>
+              <tr>
+                <th>Divisi / Unit Pengelola</th>
+                <td>{{ doc.divisi }}</td>
+              </tr>
+              <tr>
+                <th>Klasifikasi Keamanan</th>
+                <td>{{ doc.klasifikasi }}</td>
+              </tr>
+              <tr>
+                <th>Pejabat Pengesah</th>
+                <td>
+                  <strong>{{ doc.signed_by_name }}</strong>
+                  <span class="role-pill">{{ doc.signed_by_role }}</span>
+                </td>
+              </tr>
+              <tr>
+                <th>Waktu Pengesahan</th>
+                <td>{{ doc.signed_at_wib }}</td>
+              </tr>
+              <tr>
+                <th>Instansi Penerbit</th>
+                <td>{{ doc.instansi }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Blok Sidik Jari Kriptografis SHA-256 -->
+        <div class="crypto-box">
+          <div class="crypto-header">
+            <div>
+              <span class="crypto-label">Sidik Jari Digital Kriptografis ({{ doc.algoritma_hash }})</span>
+              <p class="crypto-hint">Perubahan 1 byte saja pada berkas PDF akan mengubah seluruh nilai hash berikut.</p>
+            </div>
+            <button type="button" mat-stroked-button class="copy-btn" (click)="copyToClipboard(doc.document_hash, 'Hash SHA-256')">
+              <mat-icon>content_copy</mat-icon> Salin Hash
+            </button>
+          </div>
+          <code class="hash-code">{{ doc.document_hash }}</code>
+          <div class="token-row">
+            <span>Token QR: <code>{{ doc.qr_verification_token }}</code></span>
+          </div>
+        </div>
+      </section>
+
+      <!-- PANEL UJI KEUTUHAN FILE PDF MANDIRI (TAMPER CHECK) -->
+      <section class="info-card tamper-card">
+        <div class="card-heading">
+          <mat-icon>policy</mat-icon>
+          <div>
+            <h2>Uji Keutuhan File PDF Mandiri (Tamper Check)</h2>
+            <p class="card-sub">
+              Unggah salinan file PDF yang Anda terima untuk memastikan isi berkas 100% identik dan belum pernah dimodifikasi sejak disahkan.
+            </p>
+          </div>
+        </div>
+
+        <div
+          class="drop-zone"
+          [class.drag-over]="isDragOver"
+          (dragover)="onDragOver($event)"
+          (dragleave)="onDragLeave($event)"
+          (drop)="onDrop($event)"
+          (click)="pdfInput.click()">
+          <mat-icon class="drop-icon">upload_file</mat-icon>
+          <div class="drop-title" *ngIf="!selectedFile">
+            Tarik &amp; lepas file PDF di sini, atau klik untuk memilih berkas
+          </div>
+          <div class="drop-title picked" *ngIf="selectedFile">
+            {{ selectedFile.name }} ({{ formatBytes(selectedFile.size) }})
+          </div>
+          <div class="drop-hint">Format yang didukung: PDF (.pdf) &bull; Ukuran maksimal 10 MB</div>
+          <input #pdfInput type="file" accept=".pdf,application/pdf" class="hidden-input" (change)="onFileSelected($event)">
+        </div>
+
+        <div class="inline-err" *ngIf="fileError" role="alert">
+          <mat-icon>error_outline</mat-icon>
+          <span>{{ fileError }}</span>
+        </div>
+
+        <div class="tamper-actions">
+          <button
+            type="button"
+            mat-flat-button
+            color="primary"
+            [disabled]="!selectedFile || isCheckingPdf"
+            (click)="runTamperCheck()">
+            <mat-icon *ngIf="!isCheckingPdf">fingerprint</mat-icon>
+            <mat-progress-spinner *ngIf="isCheckingPdf" diameter="18" mode="indeterminate"></mat-progress-spinner>
+            {{ isCheckingPdf ? 'Menghitung Hash SHA-256...' : 'Uji Keutuhan File PDF' }}
+          </button>
+        </div>
+
+        <!-- Hasil Uji Tamper Check -->
+        <div
+          class="tamper-result"
+          *ngIf="tamperResult as res"
+          [class.result-authentic]="res.is_authentic"
+          [class.result-tampered]="!res.is_authentic">
+          <div class="result-head">
+            <mat-icon>{{ res.is_authentic ? 'check_circle' : 'gpp_bad' }}</mat-icon>
+            <div>
+              <h3>{{ res.is_authentic ? '100% IDENTIK & UTUH' : 'TERINDIKASI MODIFIKASI / TIDAK IDENTIK' }}</h3>
+              <p>{{ res.message }}</p>
+            </div>
+          </div>
+
+          <div class="hash-compare">
+            <div class="compare-item">
+              <span class="compare-label">Hash SHA-256 Resmi (Basis Data Bawaslu):</span>
+              <code>{{ res.expected_hash }}</code>
+            </div>
+            <div class="compare-item">
+              <span class="compare-label">Hash SHA-256 Berkas Diunggah ({{ res.file_name }}):</span>
+              <code>{{ res.uploaded_hash }}</code>
+            </div>
+          </div>
+        </div>
+      </section>
+    </ng-container>
+
+    <!-- STATE INVALID: DOKUMEN TIDAK TERDAFTAR / TIDAK VALID (MERAH) -->
+    <ng-container *ngIf="!isLoading && !isValid">
+      <section class="status-banner banner-invalid">
+        <div class="banner-icon">
+          <mat-icon>gpp_bad</mat-icon>
+        </div>
+        <div class="banner-body">
+          <span class="seal-pill invalid-pill">VERIFIKASI GAGAL</span>
+          <h1>DOKUMEN TIDAK TERDAFTAR / TIDAK VALID</h1>
+          <p>{{ errorMessage }}</p>
+          <div class="invalid-token" *ngIf="token">
+            Token yang diperiksa: <code>{{ token }}</code>
+          </div>
+        </div>
+      </section>
+
+      <section class="info-card">
+        <div class="card-heading">
+          <mat-icon>help_outline</mat-icon>
+          <h2>Langkah Konfirmasi Keaslian</h2>
+        </div>
+        <ul class="help-list">
+          <li>Pastikan pemindaian QR-Code dilakukan dengan jelas tanpa memotong karakter URL tautan verifikasi.</li>
+          <li>Jika dokumen mengatasnamakan Bawaslu Kota Cimahi namun tidak terdaftar di portal ini, segera konfirmasikan ke Sekretariat Bawaslu Kota Cimahi.</li>
+          <li>Kontak Resmi: <strong>Jl. Babakan No. 37, Kel. Cimahi, Kec. Cimahi Tengah, Kota Cimahi</strong> &bull; Telp. <strong>(022) 20665752</strong> &bull; Email: <strong>set.cimahi&#64;bawaslu.go.id</strong>.</li>
+        </ul>
+      </section>
+    </ng-container>
+  </main>
+
+  <footer class="public-footer">
+    &copy; 2026 Badan Pengawas Pemilihan Umum (Bawaslu) Kota Cimahi &bull; Sistem Bawaslu e-Office (E-Disposisi &amp; Digital Sign)
+  </footer>
+</div>

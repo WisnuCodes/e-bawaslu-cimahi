@@ -53,4 +53,82 @@
 }
 .mini-disposisi-badge mat-icon { font-size: 13px; width: 13px; height: 13px; }
 .mini-disposisi-badge:hover { background: #dbeafe; }
+.mini-verified-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid #86efac;
+  background: #dcfce7;
+  color: #166534;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.mini-verified-badge mat-icon { font-size: 13px; width: 13px; height: 13px; }
+.mini-verified-badge:hover { background: #bbf7d0; }
+
+.btn-qr-sign { color: #0f766e !important; }
+.btn-qr-download { color: #15803d !important; }
+
+.qr-sign-modal-panel { max-width: 640px; }
+.qr-title-icon { vertical-align: middle; margin-right: 6px; color: #0f766e; }
+.qr-target-summary {
+  background: #f8fafc;
+  border: 1px solid var(--color-border);
+  border-left: 4px solid #0f766e;
+  border-radius: 6px;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+}
+.qr-info-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1e40af;
+  font-size: 12.5px;
+  margin-bottom: 12px;
+}
+.qr-success-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 8px;
+  background: #ecfdf5;
+  border: 1px solid #6ee7b7;
+  color: #065f46;
+  margin-bottom: 14px;
+}
+.qr-success-banner mat-icon { font-size: 28px; width: 28px; height: 28px; }
+.qr-success-banner h4 { margin: 0 0 3px; font-size: 15px; font-weight: 700; }
+.qr-success-banner p { margin: 0; font-size: 12.5px; }
+.qr-meta-details {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  margin-bottom: 14px;
+}
+.mono-inline { font-family: 'Courier New', monospace; font-size: 12px; background: #f1f5f9; padding: 2px 6px; border-radius: 4px; }
+.mono-block {
+  display: block;
+  margin-top: 4px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: #0f172a;
+  color: #34d399;
+  font-family: 'Courier New', monospace;
+  font-size: 11.5px;
+  word-break: break-all;
+}
 
