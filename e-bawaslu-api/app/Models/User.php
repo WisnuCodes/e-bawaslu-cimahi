@@ -170,4 +170,40 @@ class User extends Authenticatable implements JWTSubject
     {
         return $this->isSuperAdmin() || $this->isPimpinan() || $this->isKepalaDivisi();
     }
+
+    // Relasi ke divisi tempat pengguna bertugas
+    public function divisi()
+    {
+        return $this->belongsTo(Divisi::class, 'divisi_id', 'divisi_id');
+    }
+
+    // Pengecekan apakah pengguna merupakan akun Tamu (Viewer saja)
+    public function isTamu(): bool
+    {
+        return str_contains(strtolower($this->role ?? ''), 'tamu');
+    }
+
+    // Hak membuat instruksi disposisi awal atas surat masuk (Pimpinan & Super Admin)
+    public function canCreateInitialDisposisi(): bool
+    {
+        return !$this->isTamu() && ($this->isSuperAdmin() || $this->isPimpinan());
+    }
+
+    // Hak meneruskan sub-disposisi berjenjang (Kepala Divisi/Kasubag, Pimpinan, & Super Admin)
+    public function canForwardDisposisi(): bool
+    {
+        return !$this->isTamu() && ($this->isSuperAdmin() || $this->isPimpinan() || $this->isKepalaDivisi());
+    }
+
+    // Hak melakukan pengesahan elektronik & stamping QR-Code SHA-256 (Pimpinan, Admin, & Super Admin)
+    public function canSignQrDocument(): bool
+    {
+        return !$this->isTamu() && ($this->isSuperAdmin() || $this->isPimpinan());
+    }
+
+    // Nama tampilan terbaik pengguna (mengutamakan kolom name lalu username)
+    public function getDisplayName(): string
+    {
+        return trim((string) ($this->name ?: $this->username ?: $this->email));
+    }
 }
