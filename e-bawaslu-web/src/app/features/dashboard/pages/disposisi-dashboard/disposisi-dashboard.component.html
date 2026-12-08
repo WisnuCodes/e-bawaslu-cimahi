@@ -1,0 +1,384 @@
+<header class="page-header">
+  <div>
+    <h1>E-Disposisi Persuratan Berjenjang</h1>
+    <p>Pantau kotak masuk disposisi, teruskan instruksi berjenjang, laporkan bukti tindak lanjut, dan cetak Lembar Disposisi resmi.</p>
+  </div>
+  <button mat-stroked-button color="primary" (click)="loadDisposisi()" [disabled]="isLoading">
+    <mat-icon>refresh</mat-icon> Muat Ulang
+  </button>
+</header>
+
+<!-- Kartu KPI Ringkas -->
+<section class="kpi-grid">
+  <div class="kpi-card">
+    <div class="kpi-icon kpi-blue"><mat-icon>inbox</mat-icon></div>
+    <div class="kpi-info">
+      <span class="kpi-value">{{ summary.total_inbox }}</span>
+      <span class="kpi-label">Total Disposisi Masuk</span>
+    </div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-icon kpi-amber"><mat-icon>mark_email_unread</mat-icon></div>
+    <div class="kpi-info">
+      <span class="kpi-value">{{ summary.unread_count }}</span>
+      <span class="kpi-label">Belum Dibaca</span>
+    </div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-icon kpi-purple"><mat-icon>autorenew</mat-icon></div>
+    <div class="kpi-info">
+      <span class="kpi-value">{{ summary.in_progress_count }}</span>
+      <span class="kpi-label">Sedang Dikerjakan</span>
+    </div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-icon kpi-green"><mat-icon>task_alt</mat-icon></div>
+    <div class="kpi-info">
+      <span class="kpi-value">{{ summary.completed_count }}</span>
+      <span class="kpi-label">Selesai Ditindaklanjuti</span>
+    </div>
+  </div>
+  <div class="kpi-card" [class.kpi-alert]="summary.overdue_count > 0">
+    <div class="kpi-icon kpi-red"><mat-icon>warning_amber</mat-icon></div>
+    <div class="kpi-info">
+      <span class="kpi-value">{{ summary.overdue_count }}</span>
+      <span class="kpi-label">Melewati Tenggat</span>
+    </div>
+  </div>
+</section>
+
+<!-- Panel Utama Daftar Disposisi -->
+<mat-card class="disposisi-card">
+  <mat-card-content class="card-body-flush">
+    <!-- Tab Navigasi -->
+    <div class="tab-bar">
+      <button type="button" class="tab-btn" [class.active]="activeTab === 'inbox'" (click)="switchTab('inbox')">
+        <mat-icon>inbox</mat-icon>
+        <span>Disposisi Masuk</span>
+        <span class="tab-badge" *ngIf="summary.unread_count > 0">{{ summary.unread_count }}</span>
+      </button>
+      <button type="button" class="tab-btn" [class.active]="activeTab === 'sent'" (click)="switchTab('sent')">
+        <mat-icon>outbox</mat-icon>
+        <span>Disposisi Terkirim</span>
+        <span class="tab-count" *ngIf="summary.total_sent > 0">{{ summary.total_sent }}</span>
+      </button>
+      <button type="button" class="tab-btn" *ngIf="canMonitorAll" [class.active]="activeTab === 'monitoring'" (click)="switchTab('monitoring')">
+        <mat-icon>analytics</mat-icon>
+        <span>Monitoring Pimpinan</span>
+      </button>
+    </div>
+
+    <!-- Bar Pencarian & Filter -->
+    <div class="filter-bar">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="filter-search">
+        <mat-label>Cari nomor surat, perihal, atau instruksi</mat-label>
+        <input matInput [(ngModel)]="searchQuery" (keyup.enter)="loadDisposisi()" placeholder="Ketik kata kunci lalu Enter...">
+        <button mat-icon-button matSuffix type="button" aria-label="Cari" (click)="loadDisposisi()">
+          <mat-icon>search</mat-icon>
+        </button>
+      </mat-form-field>
+
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>Status</mat-label>
+        <mat-select [(ngModel)]="filterStatus" (selectionChange)="loadDisposisi()">
+          <mat-option value="">Semua Status</mat-option>
+          <mat-option value="PENDING">Belum Dibaca (PENDING)</mat-option>
+          <mat-option value="READ">Dibaca (READ)</mat-option>
+          <mat-option value="IN_PROGRESS">Dikerjakan (IN_PROGRESS)</mat-option>
+          <mat-option value="COMPLETED">Selesai (COMPLETED)</mat-option>
+          <mat-option value="CANCELLED">Dibatalkan (CANCELLED)</mat-option>
+        </mat-select>
+      </mat-form-field>
+
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>Sifat Urgensi</mat-label>
+        <mat-select [(ngModel)]="filterSifat" (selectionChange)="loadDisposisi()">
+          <mat-option value="">Semua Sifat</mat-option>
+          <mat-option value="BIASA">Biasa</mat-option>
+          <mat-option value="PENTING">Penting</mat-option>
+          <mat-option value="SEGERA">Segera</mat-option>
+          <mat-option value="SANGAT_SEGERA">Sangat Segera</mat-option>
+          <mat-option value="RAHASIA">Rahasia</mat-option>
+        </mat-select>
+      </mat-form-field>
+
+      <button type="button" mat-stroked-button class="reset-btn" *ngIf="filterStatus || filterSifat || searchQuery" (click)="resetFilters()">
+        Reset
+      </button>
+    </div>
+
+    <!-- Loading -->
+    <div class="state-center" *ngIf="isLoading">
+      <mat-progress-spinner diameter="36" mode="indeterminate"></mat-progress-spinner>
+      <p>Memuat daftar disposisi...</p>
+    </div>
+
+    <!-- Empty -->
+    <div class="state-center" *ngIf="!isLoading && items.length === 0">
+      <mat-icon class="empty-icon">mark_email_read</mat-icon>
+      <h3>Tidak ada disposisi ditemukan</h3>
+      <p>
+        {{ activeTab === 'inbox'
+          ? 'Belum ada instruksi disposisi masuk yang sesuai dengan filter saat ini.'
+          : 'Belum ada data disposisi pada tab ini. Buat disposisi surat masuk melalui menu E-Arsip.' }}
+      </p>
+    </div>
+
+    <!-- Daftar Disposisi -->
+    <div class="disposisi-list" *ngIf="!isLoading && items.length > 0">
+      <article
+        class="disposisi-item"
+        *ngFor="let item of items"
+        [class.is-unread]="item.status === 'PENDING' && activeTab === 'inbox'"
+        [class.is-overdue]="item.is_overdue"
+        (click)="openDetail(item)">
+
+        <div class="item-main">
+          <div class="item-badges">
+            <span class="sifat-chip" [ngClass]="'sifat-' + item.sifat.toLowerCase()">
+              <mat-icon *ngIf="item.sifat === 'RAHASIA'">lock</mat-icon>
+              {{ getSifatLabel(item.sifat) }}
+            </span>
+            <span class="status-chip" [ngClass]="'status-' + item.status.toLowerCase()">
+              {{ getStatusLabel(item.status) }}
+            </span>
+            <span class="sub-chip" *ngIf="item.parent_id">Sub-Disposisi</span>
+            <span class="overdue-chip" *ngIf="item.is_overdue">
+              <mat-icon>schedule</mat-icon> Lewat Tenggat
+            </span>
+          </div>
+
+          <div class="item-surat">
+            <span class="no-surat">{{ item.arsip?.no_surat || '-' }}</span>
+            <span class="sep">&bull;</span>
+            <span class="perihal">{{ item.arsip?.perihal || 'Tanpa perihal' }}</span>
+          </div>
+
+          <p class="item-instruksi">{{ item.instruksi }}</p>
+
+          <div class="item-meta-row">
+            <span>
+              <mat-icon>person_outline</mat-icon>
+              Dari: <strong>{{ item.pengirim?.name }}</strong> ({{ item.pengirim?.role }})
+            </span>
+            <span>
+              <mat-icon>arrow_forward</mat-icon>
+              Kepada: <strong>{{ item.penerima?.name }}</strong> ({{ item.penerima?.role }})
+            </span>
+            <span *ngIf="item.batas_waktu" [class.deadline-danger]="item.is_overdue">
+              <mat-icon>event</mat-icon>
+              Tenggat: {{ item.batas_waktu | date:'dd MMM yyyy, HH:mm' }} WIB
+            </span>
+            <span>
+              <mat-icon>access_time</mat-icon>
+              {{ item.created_at | date:'dd MMM yyyy, HH:mm' }}
+            </span>
+          </div>
+        </div>
+
+        <div class="item-actions" (click)="$event.stopPropagation()">
+          <button mat-stroked-button color="primary" (click)="openDetail(item)">
+            <mat-icon>open_in_new</mat-icon> Detail
+          </button>
+          <button mat-icon-button matTooltip="Timeline & Riwayat Surat" (click)="openTimeline(item.arsip_id)">
+            <mat-icon>timeline</mat-icon>
+          </button>
+          <button mat-icon-button matTooltip="Cetak Lembar Disposisi (PDF)" (click)="cetakLembarPdf(item)">
+            <mat-icon>print</mat-icon>
+          </button>
+        </div>
+      </article>
+    </div>
+  </mat-card-content>
+</mat-card>
+
+<!-- MODAL DETAIL DISPOSISI & TINDAK LANJUT -->
+<div class="modal-backdrop" *ngIf="showDetailModal">
+  <div class="modal-panel detail-modal-panel" role="dialog" aria-modal="true" aria-labelledby="detail-disposisi-title">
+    <div class="modal-header">
+      <div>
+        <h3 class="modal-title" id="detail-disposisi-title">Detail Instruksi Disposisi</h3>
+        <p class="modal-subtitle" *ngIf="selectedDisposisi?.arsip">
+          <strong>{{ selectedDisposisi?.arsip?.no_surat }}</strong> &bull; {{ selectedDisposisi?.arsip?.perihal }}
+        </p>
+      </div>
+      <button type="button" mat-icon-button aria-label="Tutup" (click)="closeDetail()">
+        <mat-icon>close</mat-icon>
+      </button>
+    </div>
+
+    <div class="state-center" *ngIf="isLoadingDetail">
+      <mat-progress-spinner diameter="34" mode="indeterminate"></mat-progress-spinner>
+      <p>Memuat detail disposisi...</p>
+    </div>
+
+    <div class="detail-body" *ngIf="!isLoadingDetail && selectedDisposisi as d">
+      <!-- Status & Urgensi Bar -->
+      <div class="detail-badges">
+        <span class="sifat-chip" [ngClass]="'sifat-' + d.sifat.toLowerCase()">
+          <mat-icon *ngIf="d.sifat === 'RAHASIA'">lock</mat-icon>
+          Sifat: {{ getSifatLabel(d.sifat) }}
+        </span>
+        <span class="status-chip" [ngClass]="'status-' + d.status.toLowerCase()">
+          Status: {{ getStatusLabel(d.status) }}
+        </span>
+        <span class="sub-chip" *ngIf="d.parent_id">Penerusan Berjenjang</span>
+        <span class="overdue-chip" *ngIf="d.is_overdue">MELEWATI TENGGAT WAKTU</span>
+      </div>
+
+      <!-- Informasi Pengirim, Penerima & Tenggat -->
+      <div class="detail-info-grid">
+        <div class="info-box">
+          <span class="info-label">Pengirim Disposisi</span>
+          <strong>{{ d.pengirim?.name }}</strong>
+          <small>{{ d.pengirim?.role }} <span *ngIf="d.pengirim?.divisi">&bull; {{ d.pengirim?.divisi }}</span></small>
+        </div>
+        <div class="info-box">
+          <span class="info-label">Penerima Disposisi</span>
+          <strong>{{ d.penerima?.name }}</strong>
+          <small>{{ d.penerima?.role }} <span *ngIf="d.penerima?.divisi">&bull; {{ d.penerima?.divisi }}</span></small>
+        </div>
+        <div class="info-box">
+          <span class="info-label">Tenggat Waktu (Due Date)</span>
+          <strong [class.deadline-danger]="d.is_overdue">
+            {{ d.batas_waktu ? (d.batas_waktu | date:'dd MMM yyyy, HH:mm') + ' WIB' : 'Tidak ditentukan' }}
+          </strong>
+          <small>Dikirim: {{ d.created_at | date:'dd MMM yyyy, HH:mm' }} WIB</small>
+        </div>
+        <div class="info-box">
+          <span class="info-label">Jejak Cap Waktu</span>
+          <small>Dibaca: <strong>{{ d.read_at ? (d.read_at | date:'dd MMM yyyy, HH:mm') + ' WIB' : 'Belum' }}</strong></small>
+          <small>Selesai: <strong>{{ d.completed_at ? (d.completed_at | date:'dd MMM yyyy, HH:mm') + ' WIB' : '-' }}</strong></small>
+        </div>
+      </div>
+
+      <!-- Isi Instruksi -->
+      <div class="detail-box">
+        <h4>Instruksi Disposisi</h4>
+        <p class="instruksi-full">{{ d.instruksi }}</p>
+        <div class="catatan-box" *ngIf="d.catatan_pimpinan">
+          <strong>Catatan Pimpinan:</strong> {{ d.catatan_pimpinan }}
+        </div>
+      </div>
+
+      <!-- Hasil Tindak Lanjut (bila COMPLETED) -->
+      <div class="detail-box completed-box" *ngIf="d.laporan_tindak_lanjut">
+        <h4><mat-icon>task_alt</mat-icon> Laporan Tindak Lanjut</h4>
+        <p class="instruksi-full">{{ d.laporan_tindak_lanjut }}</p>
+        <button type="button" mat-stroked-button color="primary" *ngIf="d.has_bukti" (click)="openBukti(d)">
+          <mat-icon>attach_file</mat-icon> Lihat / Unduh Berkas Bukti Tindak Lanjut
+        </button>
+      </div>
+
+      <!-- Alasan Batal (bila CANCELLED) -->
+      <div class="detail-box cancel-box" *ngIf="d.alasan_batal">
+        <h4><mat-icon>cancel</mat-icon> Disposisi Dibatalkan</h4>
+        <p>{{ d.alasan_batal }}</p>
+      </div>
+
+      <!-- Panel Aksi Cepat -->
+      <div class="action-toolbar">
+        <button type="button" mat-flat-button color="primary" *ngIf="canStartWork(d)" [disabled]="isUpdatingStatus" (click)="mulaiKerjakan()">
+          <mat-icon>play_arrow</mat-icon> Mulai Kerjakan
+        </button>
+
+        <button type="button" mat-flat-button class="btn-complete" *ngIf="canComplete(d) && !showCompleteForm" (click)="showCompleteForm = true; showCancelForm = false">
+          <mat-icon>check_circle</mat-icon> Laporkan &amp; Selesaikan
+        </button>
+
+        <button type="button" mat-stroked-button color="accent" *ngIf="canForwardItem(d)" (click)="openForward(d)">
+          <mat-icon>subdirectory_arrow_right</mat-icon> Teruskan (Sub-Disposisi)
+        </button>
+
+        <button type="button" mat-stroked-button color="primary" (click)="openTimeline(d.arsip_id)">
+          <mat-icon>timeline</mat-icon> Timeline Lengkap
+        </button>
+
+        <button type="button" mat-stroked-button (click)="cetakLembarPdf(d)" [disabled]="isPrintingPdf">
+          <mat-icon>print</mat-icon> Cetak Lembar PDF
+        </button>
+
+        <button type="button" mat-stroked-button color="warn" *ngIf="canCancelItem(d) && !showCancelForm" (click)="showCancelForm = true; showCompleteForm = false">
+          <mat-icon>cancel</mat-icon> Batalkan
+        </button>
+      </div>
+
+      <!-- Form Penyelesaian Tindak Lanjut + Upload Bukti -->
+      <div class="inline-form complete-form" *ngIf="showCompleteForm">
+        <h4>Form Penyelesaian Disposisi &amp; Unggah Bukti</h4>
+        <mat-form-field appearance="outline" subscriptSizing="dynamic" class="full-width">
+          <mat-label>Ringkasan Laporan Tindak Lanjut * (Minimal 10 karakter)</mat-label>
+          <textarea matInput [(ngModel)]="laporanTindakLanjut" rows="3" placeholder="Uraikan hasil pelaksanaan instruksi disposisi secara jelas..."></textarea>
+        </mat-form-field>
+
+        <div class="upload-zone">
+          <label class="upload-label">Berkas Bukti Tindak Lanjut * (PDF, JPG, PNG; maks. 5 MB)</label>
+          <div class="upload-row">
+            <button type="button" mat-stroked-button color="primary" (click)="buktiInput.click()">
+              <mat-icon>upload_file</mat-icon> Pilih Berkas Bukti
+            </button>
+            <span class="file-picked">{{ buktiFile ? buktiFile.name : 'Belum ada file dipilih' }}</span>
+            <input type="file" #buktiInput class="file-hidden" accept=".pdf,.jpg,.jpeg,.png" (change)="onBuktiFileSelected($event)">
+          </div>
+          <div class="field-err" *ngIf="buktiError">{{ buktiError }}</div>
+        </div>
+
+        <div class="form-actions">
+          <button type="button" mat-stroked-button (click)="showCompleteForm = false" [disabled]="isUpdatingStatus">Tutup Form</button>
+          <button type="button" mat-flat-button color="primary" [disabled]="isUpdatingStatus || !buktiFile || laporanTindakLanjut.trim().length < 10" (click)="submitComplete()">
+            <mat-icon *ngIf="!isUpdatingStatus">task_alt</mat-icon>
+            <mat-progress-spinner *ngIf="isUpdatingStatus" diameter="18" mode="indeterminate"></mat-progress-spinner>
+            {{ isUpdatingStatus ? 'Menyimpan...' : 'Kirim Laporan & Selesaikan' }}
+          </button>
+        </div>
+      </div>
+
+      <!-- Form Pembatalan Disposisi -->
+      <div class="inline-form cancel-form" *ngIf="showCancelForm">
+        <h4>Konfirmasi Pembatalan Disposisi</h4>
+        <mat-form-field appearance="outline" subscriptSizing="dynamic" class="full-width">
+          <mat-label>Alasan Pembatalan * (Minimal 5 karakter)</mat-label>
+          <textarea matInput [(ngModel)]="alasanBatal" rows="2" placeholder="Contoh: Salah tujuan divisi, akan diterbitkan disposisi revisi..."></textarea>
+        </mat-form-field>
+        <div class="form-actions">
+          <button type="button" mat-stroked-button (click)="showCancelForm = false" [disabled]="isCancelling">Batal</button>
+          <button type="button" mat-flat-button color="warn" [disabled]="isCancelling || alasanBatal.trim().length < 5" (click)="submitCancel()">
+            <mat-icon *ngIf="!isCancelling">cancel</mat-icon>
+            {{ isCancelling ? 'Membatalkan...' : 'Konfirmasi Batalkan Disposisi' }}
+          </button>
+        </div>
+      </div>
+
+      <!-- Riwayat Audit Trail Khusus Item Ini -->
+      <div class="mini-timeline" *ngIf="d.riwayat && d.riwayat.length > 0">
+        <h4>Riwayat Aktivitas Disposisi Ini</h4>
+        <div class="mini-step" *ngFor="let r of d.riwayat">
+          <span class="mini-dot"></span>
+          <div class="mini-step-text">
+            <div class="mini-step-top">
+              <strong>{{ r.status_baru }}</strong>
+              <span>{{ r.created_at | date:'dd MMM yyyy, HH:mm:ss' }} WIB</span>
+            </div>
+            <p>{{ r.keterangan }}</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Teruskan Sub-Disposisi -->
+<app-disposisi-modal
+  [isOpen]="showForwardModal"
+  [parentDisposisi]="forwardParent"
+  (closed)="showForwardModal = false; forwardParent = null"
+  (submitted)="onForwardSubmitted()">
+</app-disposisi-modal>
+
+<!-- Modal Timeline Lengkap Dokumen -->
+<app-disposisi-timeline
+  [isModal]="true"
+  [isOpen]="showTimelineModal"
+  [dokumenId]="timelineDokumenId"
+  (closed)="showTimelineModal = false">
+</app-disposisi-timeline>

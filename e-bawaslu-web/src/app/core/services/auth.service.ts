@@ -290,4 +290,33 @@ export class AuthService {
   get canAccessP2H(): boolean {
     return this.isP2H || this.isSuperAdmin || this.isPimpinan || this.isKepalaDivisi || this.isSaksiTps;
   }
+
+  // ==========================================
+  // HAK AKSES MODUL CAPSTONE: E-DISPOSISI & QR DIGITAL SIGN
+  // ==========================================
+
+  // Pengecekan apakah pengguna merupakan akun Tamu (Viewer)
+  get isTamu(): boolean {
+    return this.userRole.toLowerCase().includes('tamu');
+  }
+
+  // Hak mengakses menu Inbox Disposisi (seluruh pegawai internal selain PTPS)
+  get canAccessDisposisi(): boolean {
+    return !!this.currentUser() && !this.isSaksiTps;
+  }
+
+  // Hak membuat instruksi disposisi awal surat masuk (Pimpinan & Super Admin)
+  get canCreateInitialDisposisi(): boolean {
+    return !this.isTamu && (this.isSuperAdmin || this.isPimpinan);
+  }
+
+  // Hak meneruskan sub-disposisi berjenjang (Kepala Divisi/Kasubag, Pimpinan, & Super Admin)
+  get canForwardDisposisi(): boolean {
+    return !this.isTamu && (this.isSuperAdmin || this.isPimpinan || this.isKepalaDivisi);
+  }
+
+  // Hak melakukan pengesahan elektronik & stamping QR-Code SHA-256 pada PDF (Pimpinan & Super Admin)
+  get canSignQr(): boolean {
+    return !this.isTamu && (this.isSuperAdmin || this.isPimpinan);
+  }
 }

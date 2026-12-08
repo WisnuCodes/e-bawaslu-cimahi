@@ -15,6 +15,8 @@ import { MatPaginatorModule, MatPaginator } from '@angular/material/paginator';
 import { ArsipFacade } from '../../arsip.facade';
 import { ArsipItem } from '../../../../../../core/services/arsip/arsip.service';
 import { FilePreviewComponent } from '../../../../../../shared/components/molecules/file-preview/file-preview.component';
+import { DisposisiModalComponent, DisposisiTargetDokumen } from '../../../disposisi-dashboard/components/disposisi-modal/disposisi-modal.component';
+import { DisposisiTimelineComponent } from '../../../disposisi-dashboard/components/disposisi-timeline/disposisi-timeline.component';
 import { Subject, Subscription } from 'rxjs';
 import { debounceTime, distinctUntilChanged } from 'rxjs/operators';
 
@@ -36,7 +38,9 @@ import { debounceTime, distinctUntilChanged } from 'rxjs/operators';
     MatSelectModule,
     MatProgressSpinnerModule,
     MatPaginatorModule,
-    FilePreviewComponent
+    FilePreviewComponent,
+    DisposisiModalComponent,
+    DisposisiTimelineComponent
   ],
   templateUrl: './arsip-list.component.html',
   styleUrls: ['../../arsip-modal.shared.css', './arsip-list.component.css']
@@ -55,6 +59,12 @@ export class ArsipListComponent implements OnInit, OnDestroy {
   revisiFile: File | null = null;
   revisiFileError: string = '';
   deleteReason: string = '';
+
+  // State modal E-Disposisi (Buat Disposisi & Riwayat Timeline Surat Masuk)
+  showDisposisiModal = false;
+  selectedDisposisiDokumen: DisposisiTargetDokumen | null = null;
+  showTimelineModal = false;
+  timelineDokumenId: string | null = null;
 
   private searchSubject = new Subject<string>();
   private searchSubscription?: Subscription;
@@ -200,5 +210,39 @@ export class ArsipListComponent implements OnInit, OnDestroy {
     if (doc) {
       this.facade.deleteArsip(doc.id, this.deleteReason);
     }
+  }
+
+  // Pengecekan apakah dokumen termasuk kategori Surat Masuk (memenuhi syarat untuk E-Disposisi)
+  isSuratMasuk(doc: ArsipItem): boolean {
+    const k = (doc.kategori || '').trim().toLowerCase();
+    return k === 'surat masuk' || k === 'surat_masuk';
+  }
+
+  // Membuka modal Buat Disposisi untuk dokumen Surat Masuk
+  openDisposisiModal(doc: ArsipItem): void {
+    this.selectedDisposisiDokumen = {
+      id: doc.id,
+      no_surat: doc.no_surat,
+      perihal: doc.perihal,
+      tgl_surat: doc.tgl_surat,
+      pengirim: doc.pengirim
+    };
+    this.showDisposisiModal = true;
+  }
+
+  // Menutup modal dan menyegarkan daftar arsip setelah disposisi dibuat
+  onDisposisiSubmitted(): void {
+    this.showDisposisiModal = false;
+    this.selectedDisposisiDokumen = null;
+    this.facade.loadDocuments();
+    if (this.facade.canViewLogs()) {
+      this.facade.loadLogs();
+    }
+  }
+
+  // Membuka modal Timeline & Riwayat Disposisi suatu Surat Masuk
+  openDisposisiTimeline(doc: ArsipItem): void {
+    this.timelineDokumenId = doc.id;
+    this.showTimelineModal = true;
   }
 }

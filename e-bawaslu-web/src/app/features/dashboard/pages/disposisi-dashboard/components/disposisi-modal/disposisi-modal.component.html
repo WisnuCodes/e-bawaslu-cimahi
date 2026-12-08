@@ -1,0 +1,132 @@
+<div class="modal-backdrop" *ngIf="isOpen">
+  <div class="modal-panel disposisi-modal-panel" role="dialog" aria-modal="true" aria-labelledby="disposisi-modal-title">
+    <div class="modal-header">
+      <div class="header-title-wrap">
+        <span class="header-badge" [class.badge-sub]="isSubDisposisi">
+          <mat-icon>{{ isSubDisposisi ? 'subdirectory_arrow_right' : 'send' }}</mat-icon>
+          {{ isSubDisposisi ? 'Penerusan Berjenjang' : 'E-Disposisi Surat Masuk' }}
+        </span>
+        <h3 class="modal-title" id="disposisi-modal-title">
+          {{ isSubDisposisi ? 'Teruskan Sub-Disposisi ke Staf / Pegawai' : 'Buat Instruksi Disposisi Baru' }}
+        </h3>
+      </div>
+      <button type="button" mat-icon-button aria-label="Tutup modal disposisi" (click)="close()">
+        <mat-icon>close</mat-icon>
+      </button>
+    </div>
+
+    <!-- Ringkasan Surat Masuk -->
+    <div class="surat-summary" *ngIf="dokumen || parentDisposisi?.arsip">
+      <div class="summary-row">
+        <span class="summary-label">No. Surat:</span>
+        <strong class="summary-value">{{ dokumen?.no_surat || parentDisposisi?.arsip?.no_surat }}</strong>
+      </div>
+      <div class="summary-row">
+        <span class="summary-label">Perihal:</span>
+        <span class="summary-value">{{ dokumen?.perihal || parentDisposisi?.arsip?.perihal }}</span>
+      </div>
+      <div class="summary-row" *ngIf="parentDisposisi">
+        <span class="summary-label">Instruksi Induk:</span>
+        <span class="summary-value italic">"{{ parentDisposisi.instruksi }}"</span>
+      </div>
+    </div>
+
+    <!-- Pesan Error -->
+    <div class="error-banner" *ngIf="errorMessage" role="alert">
+      <mat-icon>error_outline</mat-icon>
+      <span>{{ errorMessage }}</span>
+    </div>
+
+    <form class="modal-form" [formGroup]="form" (ngSubmit)="onSubmit()">
+      <!-- Pilih Penerima Disposisi -->
+      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="full-width">
+        <mat-label>Tujuan / Penerima Disposisi</mat-label>
+        <mat-select formControlName="penerima_id" placeholder="Pilih Koordinator Divisi / Kasubag / Staf...">
+          <mat-option *ngIf="isLoadingPenerima" disabled>Memuat daftar pegawai...</mat-option>
+          <mat-option *ngFor="let p of penerimaList" [value]="p.user_id">
+            <div class="recipient-option">
+              <span class="recipient-name">{{ p.name }}</span>
+              <span class="recipient-meta">
+                {{ p.role }} &bull; {{ p.nama_divisi }}
+                <span *ngIf="p.has_whatsapp" class="wa-tag">WA Aktif</span>
+              </span>
+            </div>
+          </mat-option>
+        </mat-select>
+        <mat-error *ngIf="form.get('penerima_id')?.hasError('required')">Penerima disposisi wajib dipilih.</mat-error>
+      </mat-form-field>
+
+      <!-- Pilihan Badge Sifat Urgensi -->
+      <div class="field-block">
+        <label class="block-label">Sifat / Tingkat Urgensi Disposisi *</label>
+        <div class="sifat-grid">
+          <button
+            type="button"
+            *ngFor="let opt of sifatOptions"
+            class="sifat-pill"
+            [ngClass]="opt.cssClass"
+            [class.selected]="selectedSifat === opt.value"
+            (click)="selectSifat(opt.value)">
+            <span class="sifat-pill-label">{{ opt.label }}</span>
+            <span class="sifat-pill-desc">{{ opt.desc }}</span>
+          </button>
+        </div>
+        <div class="rahasia-alert" *ngIf="selectedSifat === 'RAHASIA'">
+          <mat-icon>lock</mat-icon>
+          <span><strong>Proteksi Rahasia Aktif:</strong> Disposisi ini hanya dapat dilihat oleh pengirim, penerima langsung, dan Super Admin. Notifikasi WhatsApp tidak akan membocorkan isi instruksi.</span>
+        </div>
+      </div>
+
+      <!-- Batas Waktu -->
+      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="full-width">
+        <mat-label>Batas Waktu Penyelesaian (Tenggat / Due Date — Opsional)</mat-label>
+        <input matInput type="datetime-local" formControlName="batas_waktu">
+        <mat-icon matSuffix>event</mat-icon>
+      </mat-form-field>
+
+      <!-- Instruksi Disposisi + Pilihan Cepat -->
+      <div class="field-block">
+        <label class="block-label">Pilihan Instruksi Cepat:</label>
+        <div class="quick-chips">
+          <button type="button" class="quick-chip" *ngFor="let q of quickInstruksiList" (click)="applyQuickInstruksi(q)">
+            + {{ q }}
+          </button>
+        </div>
+      </div>
+
+      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="full-width">
+        <mat-label>Instruksi Disposisi *</mat-label>
+        <textarea
+          matInput
+          formControlName="instruksi"
+          rows="3"
+          placeholder="Tuliskan arahan / instruksi tindak lanjut yang jelas untuk penerima..."></textarea>
+        <mat-error *ngIf="form.get('instruksi')?.hasError('required')">Instruksi wajib diisi.</mat-error>
+        <mat-error *ngIf="form.get('instruksi')?.hasError('minlength')">Instruksi minimal 5 karakter.</mat-error>
+      </mat-form-field>
+
+      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="full-width">
+        <mat-label>Catatan Tambahan Pimpinan / Divisi (Opsional)</mat-label>
+        <textarea
+          matInput
+          formControlName="catatan_pimpinan"
+          rows="2"
+          placeholder="Catatan koordinasi tambahan, nomor kontak, atau perhatian khusus..."></textarea>
+      </mat-form-field>
+
+      <div class="wa-hint">
+        <mat-icon>notifications_active</mat-icon>
+        <span>Notifikasi penugasan akan dikirim otomatis ke WhatsApp penerima via Fonnte (non-blocking) setelah tersimpan.</span>
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" mat-stroked-button (click)="close()" [disabled]="isSubmitting">Batal</button>
+        <button type="submit" mat-flat-button color="primary" [disabled]="form.invalid || isSubmitting">
+          <mat-icon *ngIf="!isSubmitting">send</mat-icon>
+          <mat-progress-spinner *ngIf="isSubmitting" diameter="18" mode="indeterminate"></mat-progress-spinner>
+          {{ isSubmitting ? 'Mengirim Disposisi...' : (isSubDisposisi ? 'Teruskan Sub-Disposisi' : 'Kirim Disposisi') }}
+        </button>
+      </div>
+    </form>
+  </div>
+</div>

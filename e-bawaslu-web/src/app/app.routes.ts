@@ -40,6 +40,10 @@ export const routes: Routes = [
         loadComponent: () => import('./features/dashboard/pages/arsip-dashboard/arsip-dashboard.component').then(m => m.ArsipDashboardComponent)
       },
       {
+        path: 'disposisi',
+        loadComponent: () => import('./features/dashboard/pages/disposisi-dashboard/disposisi-dashboard.component').then(m => m.DisposisiDashboardComponent)
+      },
+      {
         path: 'c1',
         loadComponent: () => import('./features/dashboard/pages/c1-dashboard/c1-dashboard.component').then(m => m.C1DashboardComponent)
       },

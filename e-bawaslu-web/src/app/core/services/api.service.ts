@@ -31,6 +31,11 @@ export class ApiService {
     return this.http.put<T>(`${this.baseUrl}${path}`, body);
   }
 
+  // Request HTTP PATCH untuk memperbarui sebagian data (misal status disposisi)
+  patch<T>(path: string, body: any = {}): Observable<T> {
+    return this.http.patch<T>(`${this.baseUrl}${path}`, body);
+  }
+
   // Request HTTP DELETE untuk menghapus data
   delete<T>(path: string, body?: any): Observable<T> {
     return this.http.request<T>('delete', `${this.baseUrl}${path}`, { body });

@@ -45,6 +45,14 @@
           <a mat-list-item routerLink="/dashboard/arsip" routerLinkActive="active-link" *ngIf="!isPTPS">
             <span class="nav-item-content">E-Arsip</span>
           </a>
+          <a mat-list-item routerLink="/dashboard/disposisi" routerLinkActive="active-link" *ngIf="authService.canAccessDisposisi">
+            <span class="nav-item-content nav-item-with-badge">
+              <span>E-Disposisi</span>
+              <span class="nav-unread-badge" *ngIf="disposisiService.unreadCount() > 0">
+                {{ disposisiService.unreadCount() > 99 ? '99+' : disposisiService.unreadCount() }}
+              </span>
+            </span>
+          </a>
         </mat-nav-list>
       </mat-expansion-panel>
 

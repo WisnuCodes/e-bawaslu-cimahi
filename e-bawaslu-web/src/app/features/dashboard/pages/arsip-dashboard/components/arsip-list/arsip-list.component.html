@@ -57,6 +57,11 @@
             <span class="status-chip" >
               {{ doc.kategori || '-' }}
             </span>
+            <div class="doc-extra-badges" *ngIf="isSuratMasuk(doc) && (doc.disposisi_count || 0) > 0">
+              <button type="button" class="mini-disposisi-badge" (click)="openDisposisiTimeline(doc)" matTooltip="Lihat rantai & timeline disposisi">
+                <mat-icon>account_tree</mat-icon> {{ doc.disposisi_count }} Disposisi
+              </button>
+            </div>
           </td>
         </ng-container>
 
@@ -99,6 +104,28 @@
             <button mat-icon-button color="primary" matTooltip="Unduh Berkas dengan Dynamic Watermark" aria-label="Unduh Berkas dengan Dynamic Watermark" [disabled]="facade.isDownloading()[doc.id]" (click)="facade.downloadDocument(doc)">
               <mat-icon *ngIf="!facade.isDownloading()[doc.id]">file_download</mat-icon>
               <mat-progress-spinner *ngIf="facade.isDownloading()[doc.id]" diameter="18" mode="indeterminate"></mat-progress-spinner>
+            </button>
+
+            <!-- Buat Disposisi Baru (Khusus Surat Masuk oleh Pimpinan / Super Admin) -->
+            <button
+              mat-icon-button
+              color="primary"
+              *ngIf="isSuratMasuk(doc) && facade.authService.canCreateInitialDisposisi"
+              matTooltip="Buat Disposisi Surat Masuk"
+              aria-label="Buat Disposisi Surat Masuk"
+              (click)="openDisposisiModal(doc)">
+              <mat-icon>send</mat-icon>
+            </button>
+
+            <!-- Timeline & Cetak Lembar Disposisi (Untuk Surat Masuk) -->
+            <button
+              mat-icon-button
+              color="accent"
+              *ngIf="isSuratMasuk(doc)"
+              matTooltip="Timeline & Lembar Disposisi"
+              aria-label="Timeline dan Lembar Disposisi"
+              (click)="openDisposisiTimeline(doc)">
+              <mat-icon>timeline</mat-icon>
             </button>
 
             <!-- Upload Revisi -->
@@ -375,3 +402,19 @@
     </div>
   </div>
 </div>
+
+<!-- Modal Buat Disposisi Surat Masuk (Capstone Sprint 1) -->
+<app-disposisi-modal
+  [isOpen]="showDisposisiModal"
+  [dokumen]="selectedDisposisiDokumen"
+  (closed)="showDisposisiModal = false; selectedDisposisiDokumen = null"
+  (submitted)="onDisposisiSubmitted()">
+</app-disposisi-modal>
+
+<!-- Modal Timeline & Riwayat Disposisi Dokumen -->
+<app-disposisi-timeline
+  [isModal]="true"
+  [isOpen]="showTimelineModal"
+  [dokumenId]="timelineDokumenId"
+  (closed)="showTimelineModal = false">
+</app-disposisi-timeline>

@@ -24,6 +24,8 @@
 :host ::ng-deep .premium-accordion .mat-mdc-nav-list { padding-top: 0; margin-left: 24px; border-left: 1px solid rgba(255, 255, 255, 0.1); }
 :host ::ng-deep .premium-accordion .mat-mdc-list-item { height: 38px; border-radius: 0 6px 6px 0; margin-bottom: 2px; }
 :host ::ng-deep .premium-accordion .nav-item-content { color: #cbd5e1; font-size: 13px; padding-left: 6px; }
+:host ::ng-deep .premium-accordion .nav-item-with-badge { display: inline-flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; }
+:host ::ng-deep .premium-accordion .nav-unread-badge { background: var(--color-primary, #e71925); color: #ffffff; font-size: 10.5px; font-weight: 700; min-width: 20px; height: 18px; padding: 0 6px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; line-height: 1; }
 :host ::ng-deep .premium-accordion .mat-mdc-list-item:hover { background: rgba(255, 255, 255, 0.06); }
 :host ::ng-deep .premium-accordion .active-link { background: rgba(231, 25, 37, 0.12); border-left: 3px solid var(--color-primary, #e71925); }
 :host ::ng-deep .premium-accordion .active-link .nav-item-content { color: #ffffff; font-weight: 600; }

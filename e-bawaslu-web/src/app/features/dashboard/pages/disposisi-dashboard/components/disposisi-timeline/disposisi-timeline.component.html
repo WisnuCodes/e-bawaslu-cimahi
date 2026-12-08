@@ -1,0 +1,157 @@
+<ng-template #timelineContent>
+  <!-- Header Ringkasan Surat -->
+  <div class="doc-summary-box" *ngIf="dokumen">
+    <div class="doc-summary-main">
+      <div class="doc-no">{{ dokumen.no_surat }}</div>
+      <div class="doc-perihal">{{ dokumen.perihal }}</div>
+      <div class="doc-meta">
+        <span>Tgl Surat: {{ dokumen.tgl_surat | date:'dd MMM yyyy' }}</span>
+        <span *ngIf="dokumen.pengirim"> &bull; Asal: {{ dokumen.pengirim }}</span>
+        <span *ngIf="dokumen.divisi"> &bull; Pengelola: {{ dokumen.divisi }}</span>
+      </div>
+    </div>
+    <button
+      type="button"
+      mat-flat-button
+      color="accent"
+      class="print-btn"
+      [disabled]="isPrintingPdf || disposisiList.length === 0"
+      (click)="cetakLembarPdf()">
+      <mat-icon *ngIf="!isPrintingPdf">print</mat-icon>
+      <mat-progress-spinner *ngIf="isPrintingPdf" diameter="18" mode="indeterminate"></mat-progress-spinner>
+      {{ isPrintingPdf ? 'Menyusun PDF...' : 'Cetak Lembar Disposisi (PDF)' }}
+    </button>
+  </div>
+
+  <!-- Loading -->
+  <div class="state-box" *ngIf="isLoading">
+    <mat-progress-spinner diameter="34" mode="indeterminate"></mat-progress-spinner>
+    <p>Memuat rantai & lini masa audit disposisi...</p>
+  </div>
+
+  <!-- Error -->
+  <div class="error-box" *ngIf="!isLoading && errorMessage">
+    <mat-icon>error_outline</mat-icon>
+    <span>{{ errorMessage }}</span>
+  </div>
+
+  <!-- Notice Rahasia -->
+  <div class="rahasia-notice" *ngIf="!isLoading && hiddenRahasiaCount > 0">
+    <mat-icon>lock</mat-icon>
+    <span>Terdapat {{ hiddenRahasiaCount }} instruksi disposisi bersifat <strong>RAHASIA</strong> yang dibatasi hak aksesnya.</span>
+  </div>
+
+  <!-- Empty -->
+  <div class="state-box" *ngIf="!isLoading && !errorMessage && disposisiList.length === 0">
+    <mat-icon class="empty-icon">timeline</mat-icon>
+    <p>Belum ada instruksi disposisi yang tercatat untuk dokumen ini.</p>
+  </div>
+
+  <!-- Rantai Disposisi Berjenjang -->
+  <div class="chain-section" *ngIf="!isLoading && disposisiList.length > 0">
+    <h4 class="section-heading">
+      <mat-icon>account_tree</mat-icon>
+      Rantai Instruksi Berjenjang ({{ disposisiList.length }} Tingkat/Penugasan)
+    </h4>
+
+    <div class="chain-list">
+      <div class="chain-card" *ngFor="let d of disposisiList; let i = index" [class.is-sub]="!!d.parent_id">
+        <div class="chain-top">
+          <div class="chain-badges">
+            <span class="tier-badge">{{ d.parent_id ? 'Sub-Disposisi' : 'Disposisi Utama' }} #{{ i + 1 }}</span>
+            <span class="sifat-badge" [ngClass]="'sifat-' + d.sifat.toLowerCase()">{{ getSifatLabel(d.sifat) }}</span>
+            <span class="status-badge" [ngClass]="'status-' + d.status.toLowerCase()">{{ getStatusLabel(d.status) }}</span>
+            <span class="overdue-badge" *ngIf="d.is_overdue">LEWAT TENGGAT</span>
+          </div>
+          <span class="chain-date">{{ d.created_at | date:'dd MMM yyyy, HH:mm' }} WIB</span>
+        </div>
+
+        <div class="chain-route">
+          <strong>{{ d.pengirim?.name }}</strong>
+          <span class="role-sub">({{ d.pengirim?.role }})</span>
+          <mat-icon class="arrow-icon">arrow_forward</mat-icon>
+          <strong>{{ d.penerima?.name }}</strong>
+          <span class="role-sub">({{ d.penerima?.role }})</span>
+        </div>
+
+        <p class="chain-instruksi">{{ d.instruksi }}</p>
+        <p class="chain-note" *ngIf="d.catatan_pimpinan">
+          <strong>Catatan:</strong> {{ d.catatan_pimpinan }}
+        </p>
+
+        <div class="chain-timestamps">
+          <span *ngIf="d.batas_waktu"><mat-icon>schedule</mat-icon> Tenggat: {{ d.batas_waktu | date:'dd MMM yyyy, HH:mm' }}</span>
+          <span *ngIf="d.read_at"><mat-icon>visibility</mat-icon> Dibaca: {{ d.read_at | date:'dd MMM yyyy, HH:mm' }}</span>
+          <span *ngIf="d.completed_at"><mat-icon>task_alt</mat-icon> Selesai: {{ d.completed_at | date:'dd MMM yyyy, HH:mm' }}</span>
+        </div>
+
+        <div class="chain-report" *ngIf="d.laporan_tindak_lanjut">
+          <strong>Laporan Tindak Lanjut:</strong>
+          <p>{{ d.laporan_tindak_lanjut }}</p>
+          <button type="button" mat-stroked-button color="primary" class="bukti-btn" *ngIf="d.has_bukti" (click)="openBukti(d)">
+            <mat-icon>attach_file</mat-icon> Lihat / Unduh File Bukti
+          </button>
+        </div>
+
+        <div class="chain-cancel" *ngIf="d.alasan_batal">
+          <strong>Alasan Pembatalan:</strong> {{ d.alasan_batal }}
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Audit Trail Stepper Kronologis -->
+  <div class="stepper-section" *ngIf="!isLoading && timeline.length > 0">
+    <h4 class="section-heading">
+      <mat-icon>history</mat-icon>
+      Audit Trail Kronologis (Append-Only Log)
+    </h4>
+
+    <div class="stepper">
+      <div class="step-item" *ngFor="let item of timeline; let last = last">
+        <div class="step-marker-col">
+          <div class="step-dot" [ngClass]="'dot-' + item.status_baru.toLowerCase()">
+            <mat-icon>{{ getStatusIcon(item.status_baru) }}</mat-icon>
+          </div>
+          <div class="step-line" *ngIf="!last"></div>
+        </div>
+        <div class="step-content">
+          <div class="step-head">
+            <span class="step-status" [ngClass]="'status-' + item.status_baru.toLowerCase()">
+              {{ item.status_lama ? (getStatusLabel(item.status_lama) + ' → ') : '' }}{{ getStatusLabel(item.status_baru) }}
+            </span>
+            <span class="step-time">{{ item.created_at | date:'dd MMM yyyy, HH:mm:ss' }} WIB</span>
+          </div>
+          <div class="step-desc">{{ item.keterangan }}</div>
+          <div class="step-actor" *ngIf="item.actor">
+            Aktor: <strong>{{ item.actor.name }}</strong> ({{ item.actor.role }}<span *ngIf="item.actor.divisi"> &bull; {{ item.actor.divisi }}</span>)
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</ng-template>
+
+<!-- Mode Modal -->
+<div class="modal-backdrop" *ngIf="isModal && isOpen">
+  <div class="modal-panel timeline-modal-panel" role="dialog" aria-modal="true" aria-labelledby="timeline-modal-title">
+    <div class="modal-header">
+      <h3 class="modal-title" id="timeline-modal-title">
+        <mat-icon color="primary">timeline</mat-icon>
+        Riwayat &amp; Timeline Disposisi Berjenjang
+      </h3>
+      <button type="button" mat-icon-button aria-label="Tutup dialog" (click)="closed.emit()">
+        <mat-icon>close</mat-icon>
+      </button>
+    </div>
+    <ng-container *ngTemplateOutlet="timelineContent"></ng-container>
+    <div class="modal-footer">
+      <button type="button" mat-stroked-button (click)="closed.emit()">Tutup</button>
+    </div>
+  </div>
+</div>
+
+<!-- Mode Inline -->
+<div class="inline-wrapper" *ngIf="!isModal && isOpen">
+  <ng-container *ngTemplateOutlet="timelineContent"></ng-container>
+</div>

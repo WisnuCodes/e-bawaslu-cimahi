@@ -25,6 +25,19 @@ export interface ArsipItem {
   is_deleted: boolean;
   created_at?: string;
   updated_at?: string;
+  // Metadata tambahan modul E-Disposisi & Pengesahan QR-Code SHA-256
+  disposisi_count?: number;
+  document_hash?: string | null;
+  qr_verification_token?: string | null;
+  signed_at?: string | null;
+  signed_by_id?: string | null;
+  signed_file_url?: string | null;
+  signed_by?: {
+    user_id: string;
+    username: string;
+    name?: string;
+    role: string;
+  } | null;
 }
 
 export interface VersionHistoryItem {

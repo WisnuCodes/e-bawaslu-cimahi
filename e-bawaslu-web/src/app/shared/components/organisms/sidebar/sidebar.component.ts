@@ -1,7 +1,8 @@
-import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
+import { Component, inject, ChangeDetectionStrategy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule, Router } from '@angular/router';
 import { AuthService } from '../../../../core/services/auth.service';
+import { DisposisiService } from '../../../../core/services/disposisi/disposisi.service';
 
 import { MatIconModule } from '@angular/material/icon';
 import { MatListModule } from '@angular/material/list';
@@ -18,9 +19,17 @@ import { MatButtonModule } from '@angular/material/button';
   styleUrl: './sidebar.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush
 })
-export class SidebarComponent {
+export class SidebarComponent implements OnInit {
   public authService = inject(AuthService);
+  public disposisiService = inject(DisposisiService);
   private router = inject(Router);
+
+  ngOnInit(): void {
+    // Ambil jumlah badge disposisi masuk yang belum dibaca saat sidebar dimuat
+    if (this.authService.canAccessDisposisi) {
+      setTimeout(() => this.disposisiService.refreshUnreadCount(), 300);
+    }
+  }
 
   private _isCollapsed = false;
   isPemiluOpen = true;
