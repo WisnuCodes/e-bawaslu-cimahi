@@ -87,3 +87,58 @@ Lihat [spec.md](./spec.md) untuk rincian Spesifikasi Kebutuhan Perangkat Lunak.
 - Pilih **Panwascam (Tamu) — Viewer** pada Konfigurasi User untuk akses melihat/mengunduh persuratan dan LHP tanpa upload, revisi, atau hapus.
 - Menu **Persuratan** menampilkan Surat Masuk, Surat Keluar, Surat Keputusan, dan Nota Dinas dari E-Arsip.
 - Notifikasi berhasil upload ditampilkan di aplikasi kepada pengunggah; fitur ini tidak mengirim pemberitahuan ke pihak lain.
+
+---
+
+## Modul Capstone Project: E-Disposisi Persuratan Berjenjang & Verifikasi Dokumen QR-Code Kriptografis (`SHA-256`)
+
+Pengembangan lanjutan Capstone Project (Sprint 1, Sprint 2, & Sprint 3 Final) menambahkan modul persuratan dinas tanpa merusak modul Kerja Praktik eksisting:
+
+### Fitur Utama
+1. **E-Disposisi Persuratan Berjenjang (Multi-Tier):**
+   - Pimpinan (Ketua Bawaslu / Koordinator Sekretariat / Super Admin) membuat instruksi disposisi awal atas dokumen **Surat Masuk** di E-Arsip; Kepala Divisi/Kasubag dapat meneruskan **Sub-Disposisi** berjenjang ke Staf pelaksana.
+   - Mendukung 5 klasifikasi sifat urgensi (`BIASA`, `PENTING`, `SEGERA`, `SANGAT_SEGERA`, `RAHASIA`), 5 status siklus hidup (`PENDING` → `READ` [auto-read] → `IN_PROGRESS` → `COMPLETED` [wajib laporan & file bukti PDF/JPG/PNG maks. 5 MB] / `CANCELLED` [wajib alasan, ditolak jika sudah selesai]), serta **proteksi ketat Anti-IDOR** untuk dokumen disposisi `RAHASIA`.
+   - Notifikasi WhatsApp otomatis melalui `FonnteService` secara **non-blocking** (kegagalan API pihak ketiga tidak pernah menggagalkan transaksi database).
+   - **Widget Ringkasan E-Disposisi** di Dashboard utama, **badge unread** sinkron pada Sidebar, **Timeline Audit Trail Stepper** (`riwayat_disposisi` append-only), dan integrasi penuh ke `audit_log_trail` (*immutable*).
+2. **Pengingat Tenggat Waktu Otomatis (*Due Date Reminder*):**
+   - Indikator visual **Segera Jatuh Tempo (H-1)** & **Terlambat (Overdue)** pada Dashboard, Inbox, Modal Detail, dan Timeline.
+   - Artisan Command terjadwal (`hourly`, anti-spam/idempotent) untuk pengiriman pengingat tenggat via WhatsApp & pencatatan audit trail.
+3. **Cetak Otomatis PDF Lembar Disposisi Resmi:**
+   - Generate PDF berkop resmi Bawaslu Kota Cimahi (`barryvdh/laravel-dompdf`) memuat metadata surat, rantai instruksi berjenjang, audit trail kronologis, dan QR-Code verifikasi unik.
+4. **Stamping QR-Code Kriptografis (`SHA-256`) & Portal Verifikasi Publik:**
+   - Pimpinan/Super Admin dapat mengesahkan dokumen PDF (*Surat Keluar*, *Surat Keputusan*, *Nota Dinas*, *Lembar Disposisi*) melalui tombol **Generate QR Sign & Stamp PDF** (`setasign/fpdi` + `chillerlan/php-qrcode` + hash `SHA-256` 64 karakter hex) dan otomatis mengunci dokumen (`is_locked = true`).
+   - **Portal Publik Tanpa Login** (`/verify-doc/:token`, *rate limit* 60 req/menit) responsif mobile & desktop untuk memeriksa keaslian dokumen (Hijau: Valid / Merah: Tidak Terdaftar) serta **Uji Keutuhan File PDF Mandiri (Tamper Check)** yang mendeteksi perubahan biner walau hanya 1 byte.
+
+### Perintah Operasional, Seeder Demo/UAT, Scheduler, & Pengujian
+
+Jalankan perintah berikut dari direktori `e-bawaslu-api`:
+
+```bash
+# 1. Jalankan seluruh migrasi database (termasuk tabel disposisi, riwayat, QR, & kolom reminder)
+php artisan migrate --force
+php artisan storage:link
+
+# 2. Isi data dummy realistis Bawaslu Kota Cimahi siap demo & UAT (100% idempotent / aman diulang)
+php artisan db:seed --class=CapstoneDemoSeeder
+
+# 3. Uji / jalankan command pengingat tenggat disposisi (H-1 & Overdue)
+php artisan disposisi:remind-deadline --dry-run
+php artisan disposisi:remind-deadline
+
+# 4. Verifikasi jadwal scheduler Laravel (terdaftar hourly tanpa tumpang tindih)
+php artisan schedule:list
+# Untuk mengaktifkan cron worker scheduler di lingkungan server/lokal:
+php artisan schedule:work
+
+# 5. Jalankan seluruh suite pengujian otomatis backend (PHPUnit — 41 test, 536 assertions)
+php artisan test
+```
+
+Build produksi frontend Angular (`e-bawaslu-web`):
+
+```bash
+cd e-bawaslu-web
+npm run build
+```
+
+> **Dokumen Panduan & Formulir UAT Lengkap:** Lihat [Panduan_Implementasi_Capstone_Bawaslu_eOffice.pdf](./Panduan_Implementasi_Capstone_Bawaslu_eOffice.pdf) di folder root repositori (mencakup arsitektur, daftar API, skenario demo sebelum vs sesudah, manual pengguna per peran, laporan pengujian, dan lembar UAT siap cetak/tanda tangan).
