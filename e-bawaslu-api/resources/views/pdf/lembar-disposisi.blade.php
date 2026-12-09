@@ -8,8 +8,8 @@
             margin: 1.4cm 1.4cm 1.5cm 1.4cm;
         }
         body {
-            font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
-            font-size: 9.5pt;
+            font-family: 'DejaVu Sans', Helvetica, Arial, sans-serif;
+            font-size: 9pt;
             color: #0f172a;
             line-height: 1.38;
         }
@@ -151,8 +151,10 @@
         table.chain-table {
             width: 100%;
             border-collapse: collapse;
+            table-layout: fixed;
+            word-wrap: break-word;
             margin-bottom: 12px;
-            font-size: 8.3pt;
+            font-size: 8pt;
         }
         table.chain-table th {
             background: #e2e8f0;
@@ -191,8 +193,10 @@
         table.log-table {
             width: 100%;
             border-collapse: collapse;
+            table-layout: fixed;
+            word-wrap: break-word;
             margin-bottom: 14px;
-            font-size: 7.8pt;
+            font-size: 7.6pt;
         }
         table.log-table th {
             background: #f1f5f9;
@@ -241,9 +245,10 @@
             line-height: 1.45;
         }
         .mono {
-            font-family: 'Courier New', Courier, monospace;
-            font-size: 7.2pt;
+            font-family: 'DejaVu Sans Mono', 'Courier New', Courier, monospace;
+            font-size: 7pt;
             color: #0f172a;
+            word-break: break-all;
         }
 
         .page-footer {

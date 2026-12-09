@@ -264,6 +264,14 @@ class DigitalSignController extends Controller
         $resolved = $this->resolveVerificationRecord($tokenClean);
 
         if (!$resolved) {
+            // Rekam percobaan verifikasi token tidak valid ke audit_log_trail secara aman
+            $this->recordPublicAuditLog(
+                'VERIFY_QR_PUBLIC',
+                'qr:' . $tokenClean,
+                $request->ip() ?: '127.0.0.1',
+                sprintf('Verifikasi QR publik TIDAK VALID — token tidak terdaftar: %s', $tokenClean)
+            );
+
             return response()->json([
                 'success' => false,
                 'valid' => false,
@@ -287,6 +295,16 @@ class DigitalSignController extends Controller
         $meta = $qrRecord?->metadata ?? [];
         $signer = $qrRecord?->penandatangan ?? $arsip?->signedBy;
         $signedAt = $qrRecord?->signed_at ?? $arsip?->signed_at;
+        $noSurat = $arsip?->no_surat ?? ($meta['no_surat'] ?? '-');
+        $jenisDokumen = $qrRecord?->jenis_dokumen ?? $arsip?->kategori ?? 'Dokumen Dinas';
+
+        // Rekam aktivitas verifikasi QR publik ke audit_log_trail secara immutable
+        $this->recordPublicAuditLog(
+            'VERIFY_QR_PUBLIC',
+            $arsip ? ('arsip:' . $arsip->id) : ('qr:' . $tokenClean),
+            $request->ip() ?: '127.0.0.1',
+            sprintf('Verifikasi QR publik VALID (%s) untuk surat %s [Token: %s]', $jenisDokumen, $noSurat, $tokenClean)
+        );
 
         return response()->json([
             'success' => true,
@@ -350,6 +368,23 @@ class DigitalSignController extends Controller
         // Gunakan perbandingan constant-time untuk membandingkan sidik jari kriptografis
         $isIdentical = $uploadedHash !== false && hash_equals($expectedHash, strtolower($uploadedHash));
 
+        $arsip = $resolved['arsip'];
+        $qrRecord = $resolved['qr_record'];
+        $noSurat = $arsip?->no_surat ?? ($qrRecord?->metadata['no_surat'] ?? '-');
+
+        // Rekam hasil uji integritas SHA-256 (Tamper Check) ke audit_log_trail
+        $this->recordPublicAuditLog(
+            'TAMPER_CHECK_PDF',
+            $arsip ? ('arsip:' . $arsip->id) : ('qr:' . $tokenClean),
+            $request->ip() ?: '127.0.0.1',
+            sprintf(
+                'Uji keutuhan PDF (SHA-256) surat %s: %s [Berkas: %s]',
+                $noSurat,
+                $isIdentical ? 'IDENTIK (100% UTUH)' : 'TERINDIKASI MODIFIKASI',
+                $uploadedFile->getClientOriginalName()
+            )
+        );
+
         return response()->json([
             'success' => true,
             'data' => [
@@ -401,5 +436,25 @@ class DigitalSignController extends Controller
         }
 
         return null;
+    }
+
+    /**
+     * Mencatat aktivitas portal verifikasi publik (tanpa login) ke tabel audit_log_trail secara aman.
+     */
+    protected function recordPublicAuditLog(string $action, string $targetEntity, string $ip, string $reason): void
+    {
+        try {
+            AuditLog::create([
+                'log_id' => (string) Str::uuid(),
+                'actor_id' => null,
+                'action' => $action,
+                'target_entity' => substr($targetEntity, 0, 100),
+                'ip_address' => $ip,
+                'reason' => $reason,
+                'timestamp' => Carbon::now(),
+            ]);
+        } catch (\Throwable $e) {
+            Log::warning("Gagal mencatat audit_log_trail [{$action}]: " . $e->getMessage());
+        }
     }
 }

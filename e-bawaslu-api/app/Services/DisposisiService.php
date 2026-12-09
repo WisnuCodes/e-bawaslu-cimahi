@@ -133,6 +133,10 @@ class DisposisiService
 
         $now = Carbon::now();
         $sifat = strtoupper((string) $data['sifat']);
+        // Cegah penurunan klasifikasi kerahasiaan apabila disposisi induk bersifat RAHASIA
+        if ($parent && $parent->isRahasia()) {
+            $sifat = DisposisiSurat::SIFAT_RAHASIA;
+        }
         $batasWaktu = !empty($data['batas_waktu']) ? Carbon::parse($data['batas_waktu']) : null;
 
         // Eksekusi transaksi atomik: simpan disposisi + catat riwayat append-only

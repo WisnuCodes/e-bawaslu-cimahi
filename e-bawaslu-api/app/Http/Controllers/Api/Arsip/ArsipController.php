@@ -362,8 +362,11 @@ class ArsipController extends Controller
                 'UPDATE_DISPOSISI_STATUS',
                 'COMPLETE_DISPOSISI',
                 'CANCEL_DISPOSISI',
+                'REMIND_DISPOSISI_DEADLINE',
                 'PRINT_LEMBAR_DISPOSISI',
                 'SIGN_QR_ARSIP',
+                'VERIFY_QR_PUBLIC',
+                'TAMPER_CHECK_PDF',
             ])
             ->orderBy('timestamp', 'desc')
             ->limit(100)

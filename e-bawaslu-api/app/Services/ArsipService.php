@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Models\VersionHistory;
 use Carbon\Carbon;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
@@ -18,7 +19,7 @@ class ArsipService
     {
         $path = $file->store('arsip', 'public');
 
-        $arsip = Arsip::create([
+        $payload = [
             'id' => (string) Str::uuid(),
             'divisi_id' => $data['divisi_id'],
             'created_by' => $user->user_id,
@@ -36,7 +37,17 @@ class ArsipService
             'version' => 'v1.0',
             'is_locked' => false,
             'is_deleted' => false,
-        ]);
+        ];
+
+        // Simpan metadata pengirim dan divisi_tujuan secara backward-compatible
+        if (Schema::hasColumn('arsip_dokumen', 'pengirim') && array_key_exists('pengirim', $data)) {
+            $payload['pengirim'] = $data['pengirim'] ?: null;
+        }
+        if (Schema::hasColumn('arsip_dokumen', 'divisi_tujuan') && array_key_exists('divisi_tujuan', $data)) {
+            $payload['divisi_tujuan'] = $data['divisi_tujuan'] ?: null;
+        }
+
+        $arsip = Arsip::create($payload);
 
         AuditLog::create([
             'log_id' => (string) Str::uuid(),

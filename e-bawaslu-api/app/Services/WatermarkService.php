@@ -281,7 +281,7 @@ class WatermarkService
                     $pdf->SetTextColor(15, 23, 42);
                     $pdf->SetFont('Arial', 'B', 7.8);
                     $pdf->SetXY($textX, $boxY + 2.4);
-                    $pdf->Cell($textMaxW, 3.8, 'DOKUMEN DISAHKAN SECARA ELEKTRONIK — BAWASLU KOTA CIMAHI', 0, 1, 'L');
+                    $pdf->Cell($textMaxW, 3.8, 'DOKUMEN DISAHKAN SECARA ELEKTRONIK - BAWASLU KOTA CIMAHI', 0, 1, 'L');
 
                     $pdf->SetTextColor(30, 41, 59);
                     $pdf->SetFont('Arial', '', 7.0);
