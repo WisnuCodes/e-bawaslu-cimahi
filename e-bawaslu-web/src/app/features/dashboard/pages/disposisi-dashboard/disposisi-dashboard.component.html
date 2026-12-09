@@ -166,6 +166,10 @@
             <span class="overdue-chip" *ngIf="item.is_overdue">
               <mat-icon>schedule</mat-icon> Terlambat (Overdue)
             </span>
+            <span class="balasan-chip" *ngIf="item.surat_balasan && item.surat_balasan.length > 0">
+              <mat-icon>mark_email_read</mat-icon>
+              {{ getPublishedBalasanList(item).length > 0 ? 'Surat Balasan Terbit' : (item.surat_balasan.length + ' Draft Balasan') }}
+            </span>
           </div>
 
           <div class="item-surat">
@@ -286,6 +290,33 @@
         </div>
       </div>
 
+      <!-- Kartu Status Surat Balasan / Tindak Lanjut (Integrasi 2-Arah Opsi 1) -->
+      <div class="detail-box balasan-box" *ngIf="d.surat_balasan && d.surat_balasan.length > 0">
+        <h4><mat-icon>reply_all</mat-icon> Surat Balasan / Tindak Lanjut Terhubung ({{ d.surat_balasan.length }})</h4>
+        <div class="balasan-list">
+          <div class="balasan-row" *ngFor="let sb of d.surat_balasan">
+            <div class="balasan-info">
+              <div class="balasan-head">
+                <strong *ngIf="sb.nomor_surat_resmi" class="balasan-no">{{ sb.nomor_surat_resmi }}</strong>
+                <span *ngIf="!sb.nomor_surat_resmi" class="balasan-draft-tag">[Draft v{{ sb.versi_revisi }}]</span>
+                <span class="balasan-status-pill" [class.is-terbit]="sb.status === 'TERBIT_TERVERIFIKASI'">
+                  {{ getBalasanStatusLabel(sb.status) }}
+                </span>
+              </div>
+              <div class="balasan-perihal">{{ sb.perihal }}</div>
+            </div>
+            <div class="balasan-row-actions">
+              <a mat-stroked-button color="primary" [routerLink]="['/dashboard/surat-keluar']" [queryParams]="{ draft_id: sb.draft_id }" (click)="closeDetail()">
+                <mat-icon>open_in_new</mat-icon> Detail Paraf
+              </a>
+              <button type="button" mat-stroked-button *ngIf="sb.qr_verification_token" (click)="openPublicVerifyQr(sb.qr_verification_token)">
+                <mat-icon>qr_code_2</mat-icon> Portal QR
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <!-- Hasil Tindak Lanjut (bila COMPLETED) -->
       <div class="detail-box completed-box" *ngIf="d.laporan_tindak_lanjut">
         <h4><mat-icon>task_alt</mat-icon> Laporan Tindak Lanjut</h4>
@@ -309,6 +340,10 @@
 
         <button type="button" mat-flat-button class="btn-complete" *ngIf="canComplete(d) && !showCompleteForm" (click)="showCompleteForm = true; showCancelForm = false">
           <mat-icon>check_circle</mat-icon> Laporkan &amp; Selesaikan
+        </button>
+
+        <button type="button" mat-stroked-button color="primary" *ngIf="canCreateSuratBalasan(d)" (click)="openBuatSuratBalasan(d)">
+          <mat-icon>edit_document</mat-icon> Buat Surat Balasan / Tindak Lanjut
         </button>
 
         <button type="button" mat-stroked-button color="accent" *ngIf="canForwardItem(d)" (click)="openForward(d)">
@@ -336,7 +371,20 @@
           <textarea matInput [(ngModel)]="laporanTindakLanjut" rows="3" placeholder="Uraikan hasil pelaksanaan instruksi disposisi secara jelas..."></textarea>
         </mat-form-field>
 
-        <div class="upload-zone">
+        <!-- Opsi pakai surat balasan resmi ber-QR sebagai bukti tindak lanjut sah -->
+        <div class="upload-zone" *ngIf="getPublishedBalasanList(d).length > 0">
+          <mat-form-field appearance="outline" subscriptSizing="dynamic" class="full-width">
+            <mat-label>Gunakan Surat Balasan Resmi Terverifikasi QR sebagai Bukti (Opsional)</mat-label>
+            <mat-select [(ngModel)]="selectedBalasanDraftId">
+              <mat-option value="">-- Atau unggah berkas bukti manual di bawah --</mat-option>
+              <mat-option *ngFor="let sb of getPublishedBalasanList(d)" [value]="sb.draft_id">
+                {{ sb.nomor_surat_resmi }} &mdash; {{ sb.perihal }}
+              </mat-option>
+            </mat-select>
+          </mat-form-field>
+        </div>
+
+        <div class="upload-zone" *ngIf="!selectedBalasanDraftId">
           <label class="upload-label">Berkas Bukti Tindak Lanjut * (PDF, JPG, PNG; maks. 5 MB)</label>
           <div class="upload-row">
             <button type="button" mat-stroked-button color="primary" (click)="buktiInput.click()">
@@ -350,7 +398,7 @@
 
         <div class="form-actions">
           <button type="button" mat-stroked-button (click)="showCompleteForm = false" [disabled]="isUpdatingStatus">Tutup Form</button>
-          <button type="button" mat-flat-button color="primary" [disabled]="isUpdatingStatus || !buktiFile || laporanTindakLanjut.trim().length < 10" (click)="submitComplete()">
+          <button type="button" mat-flat-button color="primary" [disabled]="isUpdatingStatus || (!buktiFile && !selectedBalasanDraftId) || laporanTindakLanjut.trim().length < 10" (click)="submitComplete()">
             <mat-icon *ngIf="!isUpdatingStatus">task_alt</mat-icon>
             <mat-progress-spinner *ngIf="isUpdatingStatus" diameter="18" mode="indeterminate"></mat-progress-spinner>
             {{ isUpdatingStatus ? 'Menyimpan...' : 'Kirim Laporan & Selesaikan' }}
@@ -407,3 +455,11 @@
   [dokumenId]="timelineDokumenId"
   (closed)="showTimelineModal = false">
 </app-disposisi-timeline>
+
+<!-- Modal Buat Surat Balasan / Tindak Lanjut (Integrasi 2-Arah E-Surat Keluar) -->
+<app-surat-keluar-form-modal
+  [isOpen]="showBalasanModal"
+  [disposisiContext]="balasanContext"
+  (closed)="showBalasanModal = false; balasanContext = null"
+  (saved)="onBalasanSaved()">
+</app-surat-keluar-form-modal>

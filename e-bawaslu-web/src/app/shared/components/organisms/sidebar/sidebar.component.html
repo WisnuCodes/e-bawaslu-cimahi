@@ -53,6 +53,14 @@
               </span>
             </span>
           </a>
+          <a mat-list-item routerLink="/dashboard/surat-keluar" routerLinkActive="active-link" *ngIf="authService.canAccessSuratKeluar">
+            <span class="nav-item-content nav-item-with-badge">
+              <span>E-Surat Keluar &amp; Paraf</span>
+              <span class="nav-unread-badge" *ngIf="suratKeluarService.badgeCount() > 0">
+                {{ suratKeluarService.badgeCount() > 99 ? '99+' : suratKeluarService.badgeCount() }}
+              </span>
+            </span>
+          </a>
         </mat-nav-list>
       </mat-expansion-panel>
 

@@ -270,6 +270,58 @@
     </div>
   </section>
 
+  <!-- WIDGET RINGKASAN E-SURAT KELUAR & PARAF BERJENJANG (OPSI 1) -->
+  <section class="disposisi-widget-section" *ngIf="authService.canAccessSuratKeluar">
+    <div class="disposisi-widget-header">
+      <div class="disposisi-widget-title-group">
+        <div class="disposisi-widget-icon icon-teal-soft">
+          <mat-icon>edit_document</mat-icon>
+        </div>
+        <div>
+          <div class="disposisi-widget-heading-row">
+            <h3>Ringkasan E-Surat Keluar &amp; Antrean Paraf</h3>
+            <span class="disposisi-unread-pill" *ngIf="suratKeluarService.badgeCount() > 0">
+              {{ suratKeluarService.badgeCount() }} Perlu Tindakan
+            </span>
+          </div>
+          <p class="disposisi-widget-sub">
+            Penyusunan naskah dinas Perbawaslu No. 11/2020, antrean paraf berjenjang, penomoran otomatis, &amp; auto-QR SHA-256
+          </p>
+        </div>
+      </div>
+      <a class="progress-link link-indigo" [routerLink]="['/dashboard/surat-keluar']" [queryParams]="suratKeluarSummary.menunggu_paraf_saya > 0 ? { tab: 'need_my_paraf' } : {}">
+        <span>Buka E-Surat Keluar</span>
+        <mat-icon>arrow_forward</mat-icon>
+      </a>
+    </div>
+
+    <div class="disposisi-kpi-row">
+      <a class="disp-mini-card tone-purple" [routerLink]="['/dashboard/surat-keluar']" [queryParams]="{ tab: 'my_drafts' }">
+        <span class="disp-mini-label">Draft Saya</span>
+        <strong class="disp-mini-value">{{ suratKeluarSummary.draft_saya }}</strong>
+        <span class="disp-mini-hint">{{ suratKeluarSummary.sedang_diproses_saya }} sedang dalam antrean paraf</span>
+      </a>
+
+      <a class="disp-mini-card tone-amber" [class.has-warning]="suratKeluarSummary.menunggu_paraf_saya > 0" [routerLink]="['/dashboard/surat-keluar']" [queryParams]="{ tab: 'need_my_paraf' }">
+        <span class="disp-mini-label">Antrean Paraf Saya</span>
+        <strong class="disp-mini-value">{{ suratKeluarSummary.menunggu_paraf_saya }}</strong>
+        <span class="disp-mini-hint">Menunggu paraf / persetujuan Anda</span>
+      </a>
+
+      <a class="disp-mini-card tone-red" [class.has-danger]="suratKeluarSummary.perlu_revisi_saya > 0" [routerLink]="['/dashboard/surat-keluar']" [queryParams]="{ tab: 'need_revision' }">
+        <span class="disp-mini-label">Perlu Revisi</span>
+        <strong class="disp-mini-value">{{ suratKeluarSummary.perlu_revisi_saya }}</strong>
+        <span class="disp-mini-hint">Dikembalikan untuk perbaikan</span>
+      </a>
+
+      <a class="disp-mini-card tone-green" [routerLink]="['/dashboard/surat-keluar']" [queryParams]="{ tab: 'published' }">
+        <span class="disp-mini-label">Terbit &amp; Terverifikasi QR</span>
+        <strong class="disp-mini-value">{{ suratKeluarSummary.terbit_count }}</strong>
+        <span class="disp-mini-hint">Bernomor resmi &amp; tersimpan di E-Arsip</span>
+      </a>
+    </div>
+  </section>
+
   <!-- AKSI CEPAT LAYANAN BAWASLU -->
   <section class="quick-actions-section">
     <div class="section-header">
@@ -312,6 +364,20 @@
             <span class="tile-unread-badge" *ngIf="disposisiService.unreadCount() > 0">{{ disposisiService.unreadCount() }}</span>
           </span>
           <span class="action-tile-desc">Instruksi berjenjang, tindak lanjut &amp; lembar PDF</span>
+        </div>
+      </a>
+
+      <!-- E-Surat Keluar & Paraf -->
+      <a routerLink="/dashboard/surat-keluar" class="action-tile" *ngIf="authService.canAccessSuratKeluar">
+        <div class="action-tile-icon icon-indigo">
+          <mat-icon>edit_document</mat-icon>
+        </div>
+        <div class="action-tile-content">
+          <span class="action-tile-title">
+            E-Surat Keluar &amp; Paraf
+            <span class="tile-unread-badge" *ngIf="suratKeluarService.badgeCount() > 0">{{ suratKeluarService.badgeCount() }}</span>
+          </span>
+          <span class="action-tile-desc">Draft 4 template, nomor otomatis &amp; paraf berjenjang</span>
         </div>
       </a>
 

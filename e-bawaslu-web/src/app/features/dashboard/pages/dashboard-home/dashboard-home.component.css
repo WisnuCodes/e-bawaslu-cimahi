@@ -477,6 +477,7 @@
   justify-content: center;
   flex-shrink: 0;
 }
+.disposisi-widget-icon.icon-teal-soft { background: #e0e7ff; color: #4f46e5; }
 
 .disposisi-widget-heading-row {
   display: flex;

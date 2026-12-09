@@ -1,7 +1,7 @@
 import { Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, RouterModule } from '@angular/router';
 import { MatCardModule } from '@angular/material/card';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
@@ -19,6 +19,10 @@ import {
 } from '../../../../core/services/disposisi/disposisi.service';
 import { DisposisiModalComponent } from './components/disposisi-modal/disposisi-modal.component';
 import { DisposisiTimelineComponent } from './components/disposisi-timeline/disposisi-timeline.component';
+import {
+  DisposisiBalasanContext,
+  SuratKeluarFormModalComponent
+} from '../surat-keluar-dashboard/components/surat-keluar-form-modal/surat-keluar-form-modal.component';
 
 @Component({
   selector: 'app-disposisi-dashboard',
@@ -26,6 +30,7 @@ import { DisposisiTimelineComponent } from './components/disposisi-timeline/disp
   imports: [
     CommonModule,
     FormsModule,
+    RouterModule,
     MatCardModule,
     MatButtonModule,
     MatIconModule,
@@ -35,7 +40,8 @@ import { DisposisiTimelineComponent } from './components/disposisi-timeline/disp
     MatProgressSpinnerModule,
     MatTooltipModule,
     DisposisiModalComponent,
-    DisposisiTimelineComponent
+    DisposisiTimelineComponent,
+    SuratKeluarFormModalComponent
   ],
   templateUrl: './disposisi-dashboard.component.html',
   styleUrl: './disposisi-dashboard.component.css'
@@ -75,7 +81,12 @@ export class DisposisiDashboardComponent implements OnInit {
   laporanTindakLanjut = '';
   buktiFile: File | null = null;
   buktiError = '';
+  selectedBalasanDraftId = '';
   isUpdatingStatus = false;
+
+  // State modal Buat Surat Balasan / Tindak Lanjut (Integrasi 2-Arah Opsi 1)
+  showBalasanModal = false;
+  balasanContext: DisposisiBalasanContext | null = null;
 
   // State pembatalan disposisi (CANCELLED)
   showCancelForm = false;
@@ -166,6 +177,7 @@ export class DisposisiDashboardComponent implements OnInit {
     this.laporanTindakLanjut = '';
     this.buktiFile = null;
     this.buktiError = '';
+    this.selectedBalasanDraftId = '';
     this.alasanBatal = '';
 
     const wasPendingRecipient = item.status === 'PENDING' && item.penerima_id === this.currentUserId;
@@ -223,6 +235,59 @@ export class DisposisiDashboardComponent implements OnInit {
       || d.pengirim_id === this.currentUserId;
   }
 
+  // Hak membuat surat balasan/tindak lanjut dari disposisi aktif (Integrasi 2-Arah E-Surat Keluar)
+  canCreateSuratBalasan(d: DisposisiItem | null): boolean {
+    if (!d) return false;
+    if (d.status === 'CANCELLED') return false;
+    return this.authService.canCreateSuratKeluar;
+  }
+
+  // Daftar surat balasan pada disposisi yang sudah terbit & terverifikasi QR (bisa langsung dijadikan bukti sah)
+  getPublishedBalasanList(d: DisposisiItem | null) {
+    if (!d?.surat_balasan) return [];
+    return d.surat_balasan.filter(sb => sb.status === 'TERBIT_TERVERIFIKASI');
+  }
+
+  openBuatSuratBalasan(d: DisposisiItem): void {
+    this.balasanContext = {
+      disposisi_id: d.id,
+      no_surat_masuk: d.arsip?.no_surat || null,
+      perihal_surat_masuk: d.arsip?.perihal || null,
+      tgl_surat_masuk: d.arsip?.tgl_surat || null,
+      pengirim_surat_masuk: d.arsip?.pengirim || null,
+      sifat: d.sifat,
+      instruksi: d.instruksi
+    };
+    this.showBalasanModal = true;
+  }
+
+  onBalasanSaved(): void {
+    this.showBalasanModal = false;
+    this.balasanContext = null;
+    this.loadDisposisi();
+    if (this.selectedDisposisi) {
+      this.openDetail(this.selectedDisposisi);
+    }
+  }
+
+  openPublicVerifyQr(token: string | null | undefined): void {
+    if (!token) return;
+    window.open(`/verify-doc/${encodeURIComponent(token)}`, '_blank', 'noopener');
+  }
+
+  getBalasanStatusLabel(status: string): string {
+    switch (status) {
+      case 'DRAFT': return 'Draft';
+      case 'MENUNGGU_PARAF_KADIV': return 'Menunggu Paraf Kordiv';
+      case 'MENUNGGU_PARAF_KOORSEK': return 'Menunggu Paraf Koorsek';
+      case 'MENUNGGU_PERSETUJUAN_KETUA': return 'Menunggu Persetujuan Ketua';
+      case 'PERLU_REVISI': return 'Perlu Revisi';
+      case 'TERBIT_TERVERIFIKASI': return 'Terbit & Terverifikasi QR';
+      case 'DIBATALKAN': return 'Dibatalkan';
+      default: return status;
+    }
+  }
+
   // Mulai mengerjakan disposisi (status -> IN_PROGRESS)
   mulaiKerjakan(): void {
     if (!this.selectedDisposisi || this.isUpdatingStatus) return;
@@ -277,8 +342,8 @@ export class DisposisiDashboardComponent implements OnInit {
       return;
     }
 
-    if (!this.buktiFile) {
-      this.notify('Berkas bukti tindak lanjut (PDF/JPG/PNG) wajib diunggah.', 'error');
+    if (!this.buktiFile && !this.selectedBalasanDraftId) {
+      this.notify('Unggah berkas bukti tindak lanjut atau pilih surat balasan resmi yang telah terbit.', 'error');
       return;
     }
 
@@ -286,7 +351,11 @@ export class DisposisiDashboardComponent implements OnInit {
     const formData = new FormData();
     formData.append('status', 'COMPLETED');
     formData.append('laporan_tindak_lanjut', this.laporanTindakLanjut.trim());
-    formData.append('file_bukti', this.buktiFile);
+    if (this.buktiFile) {
+      formData.append('file_bukti', this.buktiFile);
+    } else if (this.selectedBalasanDraftId) {
+      formData.append('surat_keluar_draft_id', this.selectedBalasanDraftId);
+    }
 
     this.disposisiService.updateStatus(this.selectedDisposisi.id, formData).subscribe({
       next: res => {

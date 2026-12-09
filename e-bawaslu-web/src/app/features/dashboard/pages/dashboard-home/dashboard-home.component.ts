@@ -16,6 +16,10 @@ import {
   DisposisiInboxSummary,
   DisposisiMonitoringSummary
 } from '../../../../core/services/disposisi/disposisi.service';
+import {
+  SuratKeluarService,
+  SuratKeluarSummary
+} from '../../../../core/services/surat-keluar/surat-keluar.service';
 
 interface PresensiItem {
   presensi_id?: string;
@@ -48,6 +52,7 @@ export class DashboardHomeComponent implements OnInit {
   private wfhService = inject(WfhService);
   public authService = inject(AuthService);
   public disposisiService = inject(DisposisiService);
+  public suratKeluarService = inject(SuratKeluarService);
   private masterDataService = inject(MasterDataService);
 
   today: Date = new Date();
@@ -75,6 +80,17 @@ export class DashboardHomeComponent implements OnInit {
     total_sent: 0
   };
   disposisiMonitoring: DisposisiMonitoringSummary | null = null;
+
+  // Ringkasan antrean paraf & E-Surat Keluar untuk widget Dashboard Utama
+  suratKeluarSummary: SuratKeluarSummary = {
+    draft_saya: 0,
+    perlu_revisi_saya: 0,
+    sedang_diproses_saya: 0,
+    menunggu_paraf_saya: 0,
+    terbit_count: 0,
+    total_visible: 0,
+    badge_count: 0
+  };
 
   private router = inject(Router);
 
@@ -109,6 +125,18 @@ export class DashboardHomeComponent implements OnInit {
             this.disposisiSummary = res.meta.summary;
           }
           this.disposisiMonitoring = res?.meta?.monitoring_summary || null;
+        },
+        error: () => {}
+      });
+    }
+
+    // 1c. Ringkasan E-Surat Keluar & Antrean Paraf Berjenjang
+    if (this.authService.canAccessSuratKeluar) {
+      this.suratKeluarService.getSummary().subscribe({
+        next: (res) => {
+          if (res?.data) {
+            this.suratKeluarSummary = res.data;
+          }
         },
         error: () => {}
       });

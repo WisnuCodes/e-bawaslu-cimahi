@@ -41,6 +41,20 @@ export interface RiwayatDisposisiItem {
   actor: DisposisiUserSummary | null;
 }
 
+export interface DisposisiSuratBalasanItem {
+  draft_id: string;
+  jenis_naskah: string;
+  jenis_naskah_label: string;
+  perihal: string;
+  status: string;
+  versi_revisi: number;
+  nomor_surat_resmi: string | null;
+  arsip_id: string | null;
+  qr_verification_token: string | null;
+  published_at: string | null;
+  created_at: string | null;
+}
+
 export interface DisposisiItem {
   id: string;
   arsip_id: string;
@@ -87,6 +101,7 @@ export interface DisposisiItem {
     pengirim_nama?: string | null;
   } | null;
   riwayat?: RiwayatDisposisiItem[];
+  surat_balasan?: DisposisiSuratBalasanItem[];
 }
 
 export interface DisposisiInboxSummary {
