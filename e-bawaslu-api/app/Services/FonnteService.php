@@ -311,6 +311,63 @@ class FonnteService
     }
 
     /**
+     * Kirim undangan / pengingat jadwal rapat & notulensi resmi via WhatsApp secara non-blocking.
+     * Otomatis menyamarkan detail agenda apabila klasifikasi sifat rapat adalah RAHASIA.
+     *
+     * @param string $target Nomor WhatsApp peserta rapat internal
+     * @param array<string, mixed> $payload Metadata rapat (event_type: UNDANGAN | REMINDER_H1 | NOTULENSI_FINAL)
+     * @return array<string, mixed>
+     */
+    public function sendRapatAlert(string $target, array $payload): array
+    {
+        $eventType = strtoupper((string) ($payload['event_type'] ?? 'UNDANGAN'));
+        $sifat = strtoupper((string) ($payload['sifat'] ?? 'BIASA'));
+        $isRahasia = $sifat === 'RAHASIA';
+
+        $header = match ($eventType) {
+            'REMINDER_H1' => 'PENGINGAT JADWAL RAPAT BESOK (H-1)',
+            'NOTULENSI_FINAL' => 'NOTULENSI RAPAT RESMI TERBIT & TERVERIFIKASI QR',
+            default => 'UNDANGAN AGENDA RAPAT DINAS BARU',
+        };
+
+        $judul = $isRahasia
+            ? '[RAPAT RAHASIA — Silakan login ke Bawaslu e-Office untuk melihat detail agenda]'
+            : (string) ($payload['judul_rapat'] ?? '-');
+        $kategori = (string) ($payload['kategori_label'] ?? 'Rapat Dinas');
+        $tanggal = (string) ($payload['tanggal_label'] ?? '-');
+        $waktu = (string) ($payload['waktu_label'] ?? '-');
+        $lokasi = $isRahasia ? '[TERBATAS — Lihat di Sistem]' : (string) ($payload['lokasi'] ?? '-');
+        $verifyUrl = (string) ($payload['verify_url'] ?? '');
+        $appUrl = (string) ($payload['app_url'] ?? rtrim((string) config('app.frontend_url', 'http://localhost:4200'), '/') . '/dashboard/rapat');
+
+        $verifyLine = $verifyUrl !== '' ? "• *Verifikasi QR Notulensi:* {$verifyUrl}\n" : '';
+
+        $message = "*{$header}*\n"
+            . "BAWASLU KOTA CIMAHI — e-Office\n"
+            . "----------------------------------------\n"
+            . "• *Agenda:* {$judul}\n"
+            . "• *Kategori:* {$kategori} | *Sifat:* *{$sifat}*\n"
+            . "• *Tanggal:* {$tanggal}\n"
+            . "• *Waktu:* {$waktu}\n"
+            . "• *Lokasi:* {$lokasi}\n"
+            . $verifyLine
+            . "----------------------------------------\n"
+            . "Buka Modul Agenda Rapat & E-Notulensi:\n{$appUrl}\n\n"
+            . "_Notifikasi otomatis Sistem Bawaslu e-Office Kota Cimahi_";
+
+        try {
+            return $this->sendMessage($target, $message);
+        } catch (\Throwable $e) {
+            Log::warning("Gagal mengirim notifikasi WhatsApp Rapat [{$eventType}] (non-blocking): " . $e->getMessage());
+
+            return [
+                'success' => false,
+                'message' => 'Gagal mengirim notifikasi WhatsApp: ' . $e->getMessage(),
+            ];
+        }
+    }
+
+    /**
      * Cek apakah service Fonnte sudah dikonfigurasi dengan benar
      *
      * @return bool

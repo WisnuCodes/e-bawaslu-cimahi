@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\WFH\WorklogController;
 use App\Http\Controllers\Api\Arsip\ArsipController;
 use App\Http\Controllers\Api\DigitalSignController;
 use App\Http\Controllers\Api\Disposisi\DisposisiController;
+use App\Http\Controllers\Api\Rapat\RapatController;
 use App\Http\Controllers\Api\SuratKeluar\SuratKeluarController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\MasterDataController;
@@ -129,6 +130,27 @@ Route::middleware('auth:api')->group(function () {
         Route::post('/{id}/batalkan', [SuratKeluarController::class, 'batalkan']);
         Route::get('/{id}/preview-pdf', [SuratKeluarController::class, 'previewPdf']);
         Route::get('/{id}/download-signed', [SuratKeluarController::class, 'downloadSigned']);
+    });
+
+    // Modul Agenda Rapat, Daftar Hadir, E-Notulensi QR SHA-256, & Action Item Tracker (Opsi 4)
+    Route::prefix('rapat')->group(function () {
+        Route::get('/summary', [RapatController::class, 'summary']);
+        Route::get('/pegawai', [RapatController::class, 'pegawai']);
+        Route::get('/', [RapatController::class, 'index']);
+        Route::post('/', [RapatController::class, 'store']);
+        Route::get('/{id}', [RapatController::class, 'show']);
+        Route::put('/{id}', [RapatController::class, 'update']);
+        Route::patch('/{id}/status', [RapatController::class, 'updateStatus']);
+        Route::post('/{id}/peserta', [RapatController::class, 'addPeserta']);
+        Route::delete('/{id}/peserta/{pesertaId}', [RapatController::class, 'removePeserta']);
+        Route::patch('/{id}/presensi', [RapatController::class, 'updatePresensi']);
+        Route::put('/{id}/notulensi', [RapatController::class, 'saveNotulensi']);
+        Route::get('/{id}/notulensi/preview-pdf', [RapatController::class, 'previewNotulensiPdf']);
+        Route::get('/{id}/notulensi/download-signed', [RapatController::class, 'downloadSignedNotulensi']);
+        Route::post('/{id}/notulensi/finalisasi', [RapatController::class, 'finalisasiNotulensi']);
+        Route::post('/{id}/action-items', [RapatController::class, 'addActionItem']);
+        Route::patch('/{id}/action-items/{itemId}', [RapatController::class, 'updateActionItem']);
+        Route::delete('/{id}/action-items/{itemId}', [RapatController::class, 'deleteActionItem']);
     });
 
     // C1 (P2H) Module Routes

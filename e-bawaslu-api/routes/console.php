@@ -13,3 +13,9 @@ Schedule::command('disposisi:remind-deadline')
     ->hourly()
     ->withoutOverlapping()
     ->description('Pengingat otomatis tenggat waktu disposisi (H-1 & Overdue) via WhatsApp Fonnte');
+
+// Jadwalkan pengingat jadwal rapat H-1 otomatis setiap jam secara idempotent (Opsi 4)
+Schedule::command('rapat:remind-schedule')
+    ->hourly()
+    ->withoutOverlapping()
+    ->description('Pengingat otomatis jadwal agenda rapat H-1 via WhatsApp Fonnte');
