@@ -8,8 +8,10 @@ use App\Models\DisposisiSurat;
 use App\Models\QrVerifikasiDokumen;
 use App\Models\RiwayatDisposisi;
 use App\Models\User;
+use Database\Seeders\CapstoneDemoSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -48,11 +50,16 @@ class CapstoneDisposisiAndQrTest extends TestCase
             'database/migrations/2026_08_24_200009_create_audit_log_trail_table.php',
             'database/migrations/2026_08_26_074350_add_advanced_fields_to_tables.php',
             'database/migrations/2026_08_26_164827_add_whatsapp_and_otp_to_users_table.php',
+            'database/migrations/2026_08_31_210237_create_tahapan_table.php',
             'database/migrations/2026_09_01_000001_add_name_to_users_table.php',
+            'database/migrations/2026_09_07_000001_add_lhp_metadata_to_arsip.php',
+            'database/migrations/2026_09_07_000002_add_jenjang_pengawas_to_arsip.php',
+            'database/migrations/2026_09_07_000003_add_observation_details_to_arsip.php',
             'database/migrations/2026_10_06_232919_add_pengirim_and_divisi_tujuan_to_arsip_dokumen_table.php',
             'database/migrations/2026_12_08_100001_create_disposisi_surat_table.php',
             'database/migrations/2026_12_08_100002_create_riwayat_disposisi_table.php',
             'database/migrations/2026_12_08_100003_add_qr_verification_columns_and_table.php',
+            'database/migrations/2026_12_09_100001_add_reminder_columns_to_disposisi_surat_table.php',
         ]];
     }
 
@@ -558,5 +565,366 @@ class CapstoneDisposisiAndQrTest extends TestCase
             ->postJson("/api/arsip/{$nota->id}/sign-qr")
             ->assertOk()
             ->assertJsonPath('data.kategori', 'Nota Dinas');
+    }
+
+    /**
+     * Skenario 8: Pengingat tenggat waktu disposisi (H-1 & Overdue), idempotensi anti-spam,
+     * filter tenggat API, monitoring_summary Pimpinan, serta ketahanan non-blocking saat Fonnte error.
+     */
+    public function test_command_pengingat_tenggat_h1_overdue_idempotent_dan_non_blocking(): void
+    {
+        Config::set('fonnte.api_token', 'dummy-reminder-token');
+        Http::fake([
+            'https://api.fonnte.com/*' => Http::response(['status' => true, 'detail' => 'sent'], 200),
+        ]);
+
+        $smDueSoon = $this->createArsipPdf('Surat Masuk', '101/SM/2026', 'Surat Tenggat H-1');
+        $smOverdue = $this->createArsipPdf('Surat Masuk', '102/SM/2026', 'Surat Terlambat');
+        $smFarFuture = $this->createArsipPdf('Surat Masuk', '103/SM/2026', 'Surat Masih Lama');
+
+        $dDueSoon = DisposisiSurat::create([
+            'id' => (string) Str::uuid(),
+            'arsip_id' => $smDueSoon->id,
+            'pengirim_id' => $this->ketua->user_id,
+            'penerima_id' => $this->kordivDatin->user_id,
+            'instruksi' => 'Tindak lanjuti sebelum besok pagi.',
+            'sifat' => DisposisiSurat::SIFAT_SEGERA,
+            'status' => DisposisiSurat::STATUS_PENDING,
+            'batas_waktu' => now()->addHours(10),
+        ]);
+
+        $dOverdue = DisposisiSurat::create([
+            'id' => (string) Str::uuid(),
+            'arsip_id' => $smOverdue->id,
+            'pengirim_id' => $this->ketua->user_id,
+            'penerima_id' => $this->stafDatin->user_id,
+            'instruksi' => 'Selesaikan rekapitulasi yang telah jatuh tempo.',
+            'sifat' => DisposisiSurat::SIFAT_PENTING,
+            'status' => DisposisiSurat::STATUS_IN_PROGRESS,
+            'batas_waktu' => now()->subHours(6),
+        ]);
+
+        $dFar = DisposisiSurat::create([
+            'id' => (string) Str::uuid(),
+            'arsip_id' => $smFarFuture->id,
+            'pengirim_id' => $this->ketua->user_id,
+            'penerima_id' => $this->kordivDatin->user_id,
+            'instruksi' => 'Jadwalkan minggu depan.',
+            'sifat' => DisposisiSurat::SIFAT_BIASA,
+            'status' => DisposisiSurat::STATUS_PENDING,
+            'batas_waktu' => now()->addDays(5),
+        ]);
+
+        // Cek endpoint filter tenggat & monitoring_summary untuk Pimpinan
+        $this->actingAs($this->ketua, 'api')
+            ->getJson('/api/disposisi/inbox?tab=monitoring&deadline=due_soon')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $dDueSoon->id)
+            ->assertJsonPath('data.0.is_due_soon', true)
+            ->assertJsonPath('data.0.deadline_status', 'DUE_SOON')
+            ->assertJsonPath('meta.monitoring_summary.due_soon_count', 1)
+            ->assertJsonPath('meta.monitoring_summary.overdue_count', 1);
+
+        $this->actingAs($this->ketua, 'api')
+            ->getJson('/api/disposisi/inbox?tab=monitoring&deadline=overdue')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $dOverdue->id)
+            ->assertJsonPath('data.0.is_overdue', true)
+            ->assertJsonPath('data.0.deadline_status', 'OVERDUE');
+
+        // 1. Uji --dry-run tidak mengirim WA dan tidak mengubah kolom sent_at
+        $exitDry = Artisan::call('disposisi:remind-deadline', ['--dry-run' => true]);
+        $this->assertEquals(0, $exitDry);
+        Http::assertSentCount(0);
+        $this->assertNull($dDueSoon->fresh()->reminder_h1_sent_at);
+        $this->assertNull($dOverdue->fresh()->reminder_overdue_sent_at);
+
+        // 2. Uji eksekusi nyata pertama: tepat 2 WA terkirim (H-1 + Overdue), dFar tidak diingatkan
+        $exitRun1 = Artisan::call('disposisi:remind-deadline');
+        $this->assertEquals(0, $exitRun1);
+        Http::assertSentCount(2);
+
+        $this->assertNotNull($dDueSoon->fresh()->reminder_h1_sent_at);
+        $this->assertNotNull($dOverdue->fresh()->reminder_overdue_sent_at);
+        $this->assertNull($dFar->fresh()->reminder_h1_sent_at);
+
+        $this->assertDatabaseHas('audit_log_trail', [
+            'action' => 'REMIND_DISPOSISI_DEADLINE',
+            'target_entity' => 'disposisi:' . $dDueSoon->id,
+        ]);
+        $this->assertDatabaseHas('audit_log_trail', [
+            'action' => 'REMIND_DISPOSISI_DEADLINE',
+            'target_entity' => 'disposisi:' . $dOverdue->id,
+        ]);
+
+        // 3. Uji IDEMPOTENSI (eksekusi kedua): tidak ada WA duplikat yang dikirim (tetap total 2)
+        $exitRun2 = Artisan::call('disposisi:remind-deadline');
+        $this->assertEquals(0, $exitRun2);
+        Http::assertSentCount(2);
+
+        // 4. Uji NON-BLOCKING saat Fonnte error HTTP 500 pada disposisi overdue baru
+        Http::fake([
+            'https://api.fonnte.com/*' => Http::response(['status' => false], 500),
+        ]);
+        $dOverdue2 = DisposisiSurat::create([
+            'id' => (string) Str::uuid(),
+            'arsip_id' => $smOverdue->id,
+            'pengirim_id' => $this->ketua->user_id,
+            'penerima_id' => $this->kordivHps->user_id,
+            'instruksi' => 'Tindak lanjut saat gateway WA gangguan.',
+            'sifat' => DisposisiSurat::SIFAT_SEGERA,
+            'status' => DisposisiSurat::STATUS_PENDING,
+            'batas_waktu' => now()->subHours(2),
+        ]);
+        $exitRun3 = Artisan::call('disposisi:remind-deadline');
+        $this->assertEquals(0, $exitRun3);
+        $this->assertNotNull($dOverdue2->fresh()->reminder_overdue_sent_at);
+    }
+
+    /**
+     * Skenario 9: Audit Log immutability (larangan update & delete) serta pencatatan otomatis
+     * VERIFY_QR_PUBLIC dan TAMPER_CHECK_PDF pada audit_log_trail.
+     */
+    public function test_audit_log_immutability_dan_pencatatan_verifikasi_qr_publik_serta_tamper(): void
+    {
+        $skl = $this->createArsipPdf('Surat Keluar', '104/SKL/2026', 'Surat Uji Audit Verifikasi QR');
+
+        $signRes = $this->actingAs($this->ketua, 'api')
+            ->postJson("/api/arsip/{$skl->id}/sign-qr")
+            ->assertOk();
+
+        $token = $signRes->json('data.qr_verification_token');
+        $signedBinary = Storage::disk('public')->get($signRes->json('data.signed_file_url'));
+
+        // Akses verifikasi publik & tamper check tanpa login
+        $this->app['auth']->forgetGuards();
+        $this->getJson("/api/verify-doc/{$token}")->assertOk();
+
+        $this->post("/api/verify-doc/{$token}/check-pdf", [
+            'file_pdf' => UploadedFile::fake()->createWithContent('cek.pdf', $signedBinary),
+        ], ['Accept' => 'application/json'])->assertOk();
+
+        $this->assertDatabaseHas('audit_log_trail', [
+            'action' => 'VERIFY_QR_PUBLIC',
+            'target_entity' => 'arsip:' . $skl->id,
+        ]);
+        $this->assertDatabaseHas('audit_log_trail', [
+            'action' => 'TAMPER_CHECK_PDF',
+            'target_entity' => 'arsip:' . $skl->id,
+        ]);
+
+        // Pastikan endpoint GET /api/arsip/logs menampilkan aksi Capstone termasuk VERIFY_QR_PUBLIC
+        $logsRes = $this->actingAs($this->superAdmin, 'api')
+            ->getJson('/api/arsip/logs')
+            ->assertOk();
+        $actions = collect($logsRes->json('data'))->pluck('action')->all();
+        $this->assertContains('SIGN_QR_ARSIP', $actions);
+        $this->assertContains('VERIFY_QR_PUBLIC', $actions);
+        $this->assertContains('TAMPER_CHECK_PDF', $actions);
+
+        // Uji immutability AuditLog: update dan delete WAJIB melempar LogicException
+        $logRecord = AuditLog::where('action', 'VERIFY_QR_PUBLIC')->firstOrFail();
+
+        $updateBlocked = false;
+        try {
+            $logRecord->update(['reason' => 'Upaya ubah audit log']);
+        } catch (LogicException $e) {
+            $updateBlocked = true;
+        }
+        $this->assertTrue($updateBlocked, 'AuditLog::update harus ditolak oleh guard immutability.');
+
+        $deleteBlocked = false;
+        try {
+            $logRecord->delete();
+        } catch (LogicException $e) {
+            $deleteBlocked = true;
+        }
+        $this->assertTrue($deleteBlocked, 'AuditLog::delete harus ditolak oleh guard immutability.');
+    }
+
+    /**
+     * Skenario 10: Keamanan Anti-IDOR menyeluruh pada dokumen RAHASIA (detail, bukti, lembar PDF,
+     * forward, status, batal) serta pencegahan penurunan sifat RAHASIA pada sub-disposisi.
+     */
+    public function test_keamanan_idor_rahasia_semua_endpoint_dan_pencegahan_downgrade_sifat(): void
+    {
+        $suratRahasia = $this->createArsipPdf('Surat Masuk', '105/RHS/2026', 'Investigasi Khusus Rahasia');
+
+        $this->actingAs($this->ketua, 'api');
+        $dispId = $this->postJson('/api/disposisi', [
+            'arsip_id' => $suratRahasia->id,
+            'penerima_id' => $this->kordivDatin->user_id,
+            'instruksi' => 'Tindak lanjuti secara tertutup.',
+            'sifat' => 'RAHASIA',
+        ])->assertCreated()->json('data.id');
+
+        // Kordiv Datin meneruskan ke Staf Datin mencoba menurunkan sifat ke BIASA -> WAJIB tetap RAHASIA!
+        $subRes = $this->actingAs($this->kordivDatin, 'api')
+            ->postJson("/api/disposisi/{$dispId}/teruskan", [
+                'penerima_id' => $this->stafDatin->user_id,
+                'instruksi' => 'Bantu telaah berkas rahasia.',
+                'sifat' => 'BIASA',
+            ])->assertCreated();
+        $subId = $subRes->json('data.id');
+        $this->assertEquals('RAHASIA', $subRes->json('data.sifat'));
+
+        // Staf Datin menyelesaikan sub-disposisi dengan bukti PDF
+        $bukti = UploadedFile::fake()->createWithContent('bukti_rahasia.pdf', $this->generateRealPdfBinary('Bukti Rahasia'));
+        $this->actingAs($this->stafDatin, 'api')
+            ->post("/api/disposisi/{$subId}/status", [
+                'status' => 'COMPLETED',
+                'laporan_tindak_lanjut' => 'Laporan hasil telaah tertutup telah disusun dan dilampirkan.',
+                'file_bukti' => $bukti,
+            ], ['Accept' => 'application/json'])
+            ->assertOk();
+
+        // Akun pihak luar rantai (Staf HPS & Kordiv HPS) WAJIB ditolak 403 di seluruh endpoint sensitif
+        foreach ([$this->kordivHps, $this->stafHps] as $intruder) {
+            $this->actingAs($intruder, 'api');
+            $this->getJson("/api/disposisi/{$dispId}")->assertForbidden();
+            $this->getJson("/api/disposisi/{$subId}")->assertForbidden();
+            $this->get("/api/disposisi/{$subId}/bukti")->assertForbidden();
+            $this->get("/api/disposisi/{$dispId}/lembar-pdf")->assertForbidden();
+            $this->get("/api/disposisi/dokumen/{$suratRahasia->id}/lembar-pdf")->assertForbidden();
+            $this->postJson("/api/disposisi/{$dispId}/teruskan", [
+                'penerima_id' => $this->stafHps->user_id,
+                'instruksi' => 'Percobaan teruskan ilegal.',
+            ])->assertForbidden();
+            $this->patchJson("/api/disposisi/{$dispId}/cancel", [
+                'alasan' => 'Percobaan pembatalan ilegal oleh pihak luar.',
+            ])->assertForbidden();
+            $this->postJson("/api/disposisi/{$dispId}/status", [
+                'status' => 'IN_PROGRESS',
+            ])->assertForbidden();
+        }
+    }
+
+    /**
+     * Skenario 11: Validasi keamanan unggahan berkas berbahaya (.php, .exe, >5MB) dan token QR rusak.
+     */
+    public function test_validasi_upload_berbahaya_dan_edge_case_ukuran_berkas(): void
+    {
+        $sm = $this->createArsipPdf('Surat Masuk', '106/SM/2026', 'Surat Uji Upload');
+        $skl = $this->createArsipPdf('Surat Keluar', '107/SKL/2026', 'Surat Keluar Uji Upload Tamper');
+
+        $dispId = $this->actingAs($this->ketua, 'api')
+            ->postJson('/api/disposisi', [
+                'arsip_id' => $sm->id,
+                'penerima_id' => $this->stafDatin->user_id,
+                'instruksi' => 'Lengkapi berkas bukti dengan format sah.',
+                'sifat' => 'BIASA',
+            ])->assertCreated()->json('data.id');
+
+        $this->actingAs($this->stafDatin, 'api');
+
+        // 1. File .php ditolak 422
+        $phpFile = UploadedFile::fake()->create('shell.php', 10, 'application/x-php');
+        $this->post("/api/disposisi/{$dispId}/status", [
+            'status' => 'COMPLETED',
+            'laporan_tindak_lanjut' => 'Mencoba mengunggah file PHP berbahaya.',
+            'file_bukti' => $phpFile,
+        ], ['Accept' => 'application/json'])->assertStatus(422);
+
+        // 2. File .exe ditolak 422
+        $exeFile = UploadedFile::fake()->create('malware.exe', 10, 'application/x-msdownload');
+        $this->post("/api/disposisi/{$dispId}/status", [
+            'status' => 'COMPLETED',
+            'laporan_tindak_lanjut' => 'Mencoba mengunggah file EXE berbahaya.',
+            'file_bukti' => $exeFile,
+        ], ['Accept' => 'application/json'])->assertStatus(422);
+
+        // 3. File PDF > 5 MB (6144 KB) ditolak 422
+        $hugePdf = UploadedFile::fake()->create('terlalu_besar.pdf', 6144, 'application/pdf');
+        $this->post("/api/disposisi/{$dispId}/status", [
+            'status' => 'COMPLETED',
+            'laporan_tindak_lanjut' => 'Mencoba mengunggah file melebihi batas 5 MB.',
+            'file_bukti' => $hugePdf,
+        ], ['Accept' => 'application/json'])->assertStatus(422);
+
+        // 4. Sign QR lalu uji unggah file non-PDF ke check-pdf (harus 422) & token terlalu panjang (harus 404 rapi)
+        $token = $this->actingAs($this->ketua, 'api')
+            ->postJson("/api/arsip/{$skl->id}/sign-qr")
+            ->assertOk()
+            ->json('data.qr_verification_token');
+
+        $this->app['auth']->forgetGuards();
+        $this->post("/api/verify-doc/{$token}/check-pdf", [
+            'file_pdf' => UploadedFile::fake()->create('virus.exe', 20, 'application/x-msdownload'),
+        ], ['Accept' => 'application/json'])->assertStatus(422);
+
+        $overlongToken = str_repeat('a', 80);
+        $this->getJson("/api/verify-doc/{$overlongToken}")
+            ->assertNotFound()
+            ->assertJsonPath('valid', false);
+    }
+
+    /**
+     * Skenario 12: Penyimpanan pengirim/divisi_tujuan di ArsipController dan idempotensi penuh CapstoneDemoSeeder.
+     */
+    public function test_simpan_pengirim_arsip_dan_idempotensi_capstone_demo_seeder(): void
+    {
+        // Uji simpan pengirim & divisi_tujuan pada endpoint POST /api/arsip
+        $pdfUpload = UploadedFile::fake()->createWithContent('sm_baru.pdf', $this->generateRealPdfBinary('Surat Masuk Baru'));
+        $uploadRes = $this->actingAs($this->ketua, 'api')->post('/api/arsip', [
+            'divisi_id' => $this->divisiPlenoId,
+            'no_surat' => '108/SM/2026',
+            'tgl_surat' => '2026-12-09',
+            'perihal' => 'Uji Simpan Pengirim dan Divisi Tujuan',
+            'kategori' => 'Surat Masuk',
+            'klasifikasi' => 'Penting',
+            'pengirim' => 'KPU Provinsi Jawa Barat',
+            'divisi_tujuan' => $this->divisiDatinId,
+            'file_dokumen' => $pdfUpload,
+        ], ['Accept' => 'application/json'])->assertCreated();
+
+        $this->assertEquals('KPU Provinsi Jawa Barat', $uploadRes->json('data.pengirim'));
+        $this->assertEquals($this->divisiDatinId, $uploadRes->json('data.divisi_tujuan'));
+
+        // Uji CapstoneDemoSeeder dijalankan DUA KALI berturut-turut: harus 100% idempotent tanpa duplikasi
+        (new CapstoneDemoSeeder())->run();
+        $arsipCount1 = Arsip::count();
+        $dispCount1 = DisposisiSurat::count();
+        $qrCount1 = QrVerifikasiDokumen::count();
+
+        (new CapstoneDemoSeeder())->run();
+        $this->assertEquals($arsipCount1, Arsip::count());
+        $this->assertEquals($dispCount1, DisposisiSurat::count());
+        $this->assertEquals($qrCount1, QrVerifikasiDokumen::count());
+
+        // Verifikasi token QR demo deterministik valid secara publik tanpa login
+        $this->app['auth']->forgetGuards();
+        $this->getJson('/api/verify-doc/' . CapstoneDemoSeeder::DEMO_SIGNED_QR_TOKEN)
+            ->assertOk()
+            ->assertJsonPath('valid', true)
+            ->assertJsonPath('data.no_surat', '010/SKL/BAWASLU-CMH/2026');
+    }
+
+    /**
+     * Skenario 13: Pengujian Rate Limiting (throttle:60,1) pada endpoint publik verifikasi QR-Code.
+     */
+    public function test_rate_limiting_endpoint_verifikasi_publik(): void
+    {
+        $skl = $this->createArsipPdf('Surat Keluar', '109/SKL/2026', 'Surat Uji Rate Limit');
+        $token = $this->actingAs($this->ketua, 'api')
+            ->postJson("/api/arsip/{$skl->id}/sign-qr")
+            ->assertOk()
+            ->json('data.qr_verification_token');
+
+        $this->app['auth']->forgetGuards();
+
+        // Gunakan IP terisolasi agar tidak memengaruhi test lain
+        $ipHeader = ['REMOTE_ADDR' => '198.51.100.77'];
+        for ($i = 0; $i < 60; $i++) {
+            $this->withServerVariables($ipHeader)
+                ->getJson("/api/verify-doc/{$token}")
+                ->assertOk();
+        }
+
+        // Permintaan ke-61 dalam 1 menit WAJIB dibatasi dengan 429 Too Many Requests
+        $this->withServerVariables($ipHeader)
+            ->getJson("/api/verify-doc/{$token}")
+            ->assertStatus(429);
     }
 }
