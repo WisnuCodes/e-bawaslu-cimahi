@@ -375,6 +375,20 @@ class DisposisiService
             });
         }
 
+        // Filter kondisi tenggat waktu (overdue atau due_soon H-1) untuk disposisi aktif
+        $deadlineFilter = strtolower(trim((string) ($filters['deadline'] ?? '')));
+        if ($deadlineFilter === 'overdue') {
+            $query->whereNotIn('status', [DisposisiSurat::STATUS_COMPLETED, DisposisiSurat::STATUS_CANCELLED])
+                ->whereNotNull('batas_waktu')
+                ->where('batas_waktu', '<', Carbon::now());
+        } elseif ($deadlineFilter === 'due_soon') {
+            $now = Carbon::now();
+            $query->whereNotIn('status', [DisposisiSurat::STATUS_COMPLETED, DisposisiSurat::STATUS_CANCELLED])
+                ->whereNotNull('batas_waktu')
+                ->where('batas_waktu', '>=', $now)
+                ->where('batas_waktu', '<=', $now->copy()->addHours(24));
+        }
+
         $items = $query->orderBy('created_at', 'desc')->get();
 
         // Hitung jumlah badge belum dibaca (status PENDING pada inbox milik pengguna)
@@ -387,16 +401,43 @@ class DisposisiService
         $summary = [
             'total_inbox' => $inboxSummaryRaw->count(),
             'unread_count' => $unreadCount,
+            'read_count' => $inboxSummaryRaw->where('status', DisposisiSurat::STATUS_READ)->count(),
             'in_progress_count' => $inboxSummaryRaw->where('status', DisposisiSurat::STATUS_IN_PROGRESS)->count(),
             'completed_count' => $inboxSummaryRaw->where('status', DisposisiSurat::STATUS_COMPLETED)->count(),
+            'due_soon_count' => $inboxSummaryRaw->filter(fn (DisposisiSurat $d) => $d->isDueSoon())->count(),
             'overdue_count' => $inboxSummaryRaw->filter(fn (DisposisiSurat $d) => $d->isOverdue())->count(),
             'total_sent' => DisposisiSurat::where('pengirim_id', $user->user_id)->count(),
         ];
+
+        // Ringkasan monitoring lintas divisi khusus Pimpinan & Super Admin (menghormati privasi RAHASIA)
+        $monitoringSummary = null;
+        if ($user->isSuperAdmin() || $user->isPimpinan()) {
+            $monQuery = DisposisiSurat::query();
+            if (!$user->isSuperAdmin()) {
+                $monQuery->where(function ($q) use ($user) {
+                    $q->where('sifat', '!=', DisposisiSurat::SIFAT_RAHASIA)
+                        ->orWhere('pengirim_id', $user->user_id)
+                        ->orWhere('penerima_id', $user->user_id);
+                });
+            }
+            $monRaw = $monQuery->get();
+            $monitoringSummary = [
+                'total_all' => $monRaw->count(),
+                'pending_count' => $monRaw->where('status', DisposisiSurat::STATUS_PENDING)->count(),
+                'read_count' => $monRaw->where('status', DisposisiSurat::STATUS_READ)->count(),
+                'in_progress_count' => $monRaw->where('status', DisposisiSurat::STATUS_IN_PROGRESS)->count(),
+                'completed_count' => $monRaw->where('status', DisposisiSurat::STATUS_COMPLETED)->count(),
+                'cancelled_count' => $monRaw->where('status', DisposisiSurat::STATUS_CANCELLED)->count(),
+                'due_soon_count' => $monRaw->filter(fn (DisposisiSurat $d) => $d->isDueSoon())->count(),
+                'overdue_count' => $monRaw->filter(fn (DisposisiSurat $d) => $d->isOverdue())->count(),
+            ];
+        }
 
         return [
             'tab' => $tab,
             'unread_count' => $unreadCount,
             'summary' => $summary,
+            'monitoring_summary' => $monitoringSummary,
             'items' => $items->map(fn (DisposisiSurat $d) => $this->formatDisposisi($d))->values()->all(),
         ];
     }
@@ -819,6 +860,10 @@ class DisposisiService
             'status' => $d->status,
             'batas_waktu' => $d->batas_waktu?->toIso8601String(),
             'is_overdue' => $d->isOverdue(),
+            'is_due_soon' => $d->isDueSoon(),
+            'deadline_status' => $d->getDeadlineStatus(),
+            'reminder_h1_sent_at' => $d->reminder_h1_sent_at?->toIso8601String(),
+            'reminder_overdue_sent_at' => $d->reminder_overdue_sent_at?->toIso8601String(),
             'laporan_tindak_lanjut' => $d->laporan_tindak_lanjut,
             'file_bukti_url' => $d->file_bukti_url,
             'has_bukti' => !empty($d->file_bukti_url),

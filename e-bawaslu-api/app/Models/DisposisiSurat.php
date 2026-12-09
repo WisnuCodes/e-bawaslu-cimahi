@@ -45,6 +45,12 @@ class DisposisiSurat extends Model
         self::STATUS_CANCELLED,
     ];
 
+    // Klasifikasi status tenggat waktu disposisi untuk indikator UI dan scheduler pengingat
+    public const DEADLINE_NONE = 'NONE';
+    public const DEADLINE_ON_TRACK = 'ON_TRACK';
+    public const DEADLINE_DUE_SOON = 'DUE_SOON';
+    public const DEADLINE_OVERDUE = 'OVERDUE';
+
     protected $fillable = [
         'id',
         'arsip_id',
@@ -62,6 +68,8 @@ class DisposisiSurat extends Model
         'completed_at',
         'cancelled_at',
         'alasan_batal',
+        'reminder_h1_sent_at',
+        'reminder_overdue_sent_at',
     ];
 
     protected $casts = [
@@ -69,6 +77,8 @@ class DisposisiSurat extends Model
         'read_at' => 'datetime',
         'completed_at' => 'datetime',
         'cancelled_at' => 'datetime',
+        'reminder_h1_sent_at' => 'datetime',
+        'reminder_overdue_sent_at' => 'datetime',
         'created_at' => 'datetime',
         'updated_at' => 'datetime',
     ];
@@ -127,5 +137,43 @@ class DisposisiSurat extends Model
         }
 
         return $this->batas_waktu->isPast();
+    }
+
+    // Cek apakah disposisi aktif sedang mendekati tenggat waktu (default dalam 24 jam / H-1)
+    public function isDueSoon(int $hoursThreshold = 24): bool
+    {
+        if (!$this->batas_waktu) {
+            return false;
+        }
+
+        if (in_array($this->status, [self::STATUS_COMPLETED, self::STATUS_CANCELLED], true)) {
+            return false;
+        }
+
+        if ($this->batas_waktu->isPast()) {
+            return false;
+        }
+
+        $remainingSeconds = now()->diffInSeconds($this->batas_waktu, false);
+
+        return $remainingSeconds > 0 && $remainingSeconds <= ($hoursThreshold * 3600);
+    }
+
+    // Mengembalikan status tenggat waktu terstruktur: OVERDUE | DUE_SOON | ON_TRACK | NONE
+    public function getDeadlineStatus(int $hoursThreshold = 24): string
+    {
+        if (!$this->batas_waktu || in_array($this->status, [self::STATUS_COMPLETED, self::STATUS_CANCELLED], true)) {
+            return self::DEADLINE_NONE;
+        }
+
+        if ($this->isOverdue()) {
+            return self::DEADLINE_OVERDUE;
+        }
+
+        if ($this->isDueSoon($hoursThreshold)) {
+            return self::DEADLINE_DUE_SOON;
+        }
+
+        return self::DEADLINE_ON_TRACK;
     }
 }

@@ -50,6 +50,7 @@ class DisposisiController extends Controller
             'status' => $request->query('status'),
             'sifat' => $request->query('sifat'),
             'search' => $request->query('search'),
+            'deadline' => $request->query('deadline'),
         ]);
 
         return response()->json([
@@ -59,6 +60,7 @@ class DisposisiController extends Controller
                 'tab' => $result['tab'],
                 'unread_count' => $result['unread_count'],
                 'summary' => $result['summary'],
+                'monitoring_summary' => $result['monitoring_summary'],
             ],
         ]);
     }

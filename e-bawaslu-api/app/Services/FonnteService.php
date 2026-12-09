@@ -190,6 +190,63 @@ class FonnteService
     }
 
     /**
+     * Kirim notifikasi pengingat tenggat waktu disposisi (H-1 Segera Jatuh Tempo / Overdue)
+     * melalui WhatsApp secara non-blocking.
+     *
+     * @param string $target Nomor WhatsApp penerima disposisi
+     * @param array<string, mixed> $payload Rincian tenggat waktu & metadata surat
+     * @return array<string, mixed>
+     */
+    public function sendDeadlineReminder(string $target, array $payload): array
+    {
+        $type = strtoupper((string) ($payload['reminder_type'] ?? 'DUE_SOON'));
+        $sifat = strtoupper((string) ($payload['sifat'] ?? 'BIASA'));
+        $isRahasia = $sifat === 'RAHASIA';
+
+        $header = $type === 'OVERDUE'
+            ? 'PERINGATAN TENGGAT DISPOSISI TERLAMBAT (OVERDUE)'
+            : 'PENGINGAT TENGGAT DISPOSISI (H-1 SEGERA JATUH TEMPO)';
+
+        $noSurat = (string) ($payload['no_surat'] ?? '-');
+        $perihal = (string) ($payload['perihal'] ?? '-');
+        $pengirimNama = (string) ($payload['pengirim_nama'] ?? '-');
+        $status = (string) ($payload['status'] ?? 'PENDING');
+        $batasWaktu = (string) ($payload['batas_waktu'] ?? '-');
+        $selisihWaktu = (string) ($payload['selisih_waktu'] ?? '-');
+        $appUrl = (string) ($payload['app_url'] ?? rtrim((string) config('app.frontend_url', 'http://localhost:4200'), '/') . '/dashboard/disposisi');
+
+        $ringkasanInstruksi = $isRahasia
+            ? '[RAHASIA — Silakan login ke Bawaslu e-Office untuk melihat detail instruksi]'
+            : (string) ($payload['instruksi'] ?? '-');
+
+        $message = "*{$header}*\n"
+            . "BAWASLU KOTA CIMAHI — e-Office\n"
+            . "----------------------------------------\n"
+            . "• *No. Surat:* {$noSurat}\n"
+            . "• *Perihal:* {$perihal}\n"
+            . "• *Pemberi Disposisi:* {$pengirimNama}\n"
+            . "• *Sifat Urgensi:* *{$sifat}*\n"
+            . "• *Status Saat Ini:* {$status}\n"
+            . "• *Batas Waktu:* {$batasWaktu}\n"
+            . "• *Keterangan Tenggat:* {$selisihWaktu}\n"
+            . "• *Instruksi:* {$ringkasanInstruksi}\n"
+            . "----------------------------------------\n"
+            . "Mohon segera menindaklanjuti dan mengunggah bukti penyelesaian pada Inbox Disposisi:\n{$appUrl}\n\n"
+            . "_Pengingat otomatis terjadwal dari Sistem Bawaslu e-Office Kota Cimahi_";
+
+        try {
+            return $this->sendMessage($target, $message);
+        } catch (\Throwable $e) {
+            Log::warning('Gagal mengirim pengingat tenggat disposisi via WhatsApp (non-blocking): ' . $e->getMessage());
+
+            return [
+                'success' => false,
+                'message' => 'Gagal mengirim pengingat WhatsApp: ' . $e->getMessage(),
+            ];
+        }
+    }
+
+    /**
      * Cek apakah service Fonnte sudah dikonfigurasi dengan benar
      *
      * @return bool
