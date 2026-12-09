@@ -1,0 +1,229 @@
+<header class="page-header">
+  <div>
+    <h1>Agenda Rapat, Daftar Hadir, &amp; E-Notulensi</h1>
+    <p>Kelola jadwal rapat dinas, presensi peserta internal/eksternal, penyusunan E-Notulensi ber-QR SHA-256, dan pelacakan Action Items.</p>
+  </div>
+  <div class="header-actions">
+    <button mat-stroked-button color="primary" (click)="loadRapat()" [disabled]="isLoading">
+      <mat-icon>refresh</mat-icon> Muat Ulang
+    </button>
+    <button mat-flat-button color="primary" *ngIf="authService.canCreateRapat" (click)="openCreateModal()">
+      <mat-icon>add_circle</mat-icon> Buat Agenda Rapat Baru
+    </button>
+  </div>
+</header>
+
+<!-- 4 Kartu Ringkasan Statistik -->
+<section class="kpi-grid">
+  <div class="kpi-card">
+    <div class="kpi-icon kpi-blue"><mat-icon>event_upcoming</mat-icon></div>
+    <div class="kpi-info">
+      <span class="kpi-value">{{ summary.mendatang_count }}</span>
+      <span class="kpi-label">Rapat Mendatang</span>
+    </div>
+  </div>
+  <div class="kpi-card" [class.kpi-live]="summary.berlangsung_count > 0">
+    <div class="kpi-icon kpi-amber"><mat-icon>groups</mat-icon></div>
+    <div class="kpi-info">
+      <span class="kpi-value">{{ summary.berlangsung_count }}</span>
+      <span class="kpi-label">Sedang Berlangsung</span>
+    </div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-icon kpi-green"><mat-icon>verified</mat-icon></div>
+    <div class="kpi-info">
+      <span class="kpi-value">{{ summary.notulensi_terverifikasi_count }}</span>
+      <span class="kpi-label">Notulensi Terverifikasi QR</span>
+    </div>
+  </div>
+  <div class="kpi-card" [class.kpi-alert]="summary.action_items_aktif_saya > 0">
+    <div class="kpi-icon kpi-purple"><mat-icon>checklist</mat-icon></div>
+    <div class="kpi-info">
+      <span class="kpi-value">{{ summary.action_items_aktif_saya }}</span>
+      <span class="kpi-label">Action Items Aktif Saya</span>
+    </div>
+  </div>
+</section>
+
+<!-- Panel Utama Daftar & Kalender Bulanan -->
+<mat-card class="rapat-card">
+  <mat-card-content class="card-body-flush">
+    <!-- Toolbar Toggle Tampilan + Filter -->
+    <div class="toolbar-top">
+      <div class="view-toggle">
+        <button type="button" class="toggle-btn" [class.active]="viewMode === 'list'" (click)="switchViewMode('list')">
+          <mat-icon>view_agenda</mat-icon>
+          <span>Daftar Rapat</span>
+        </button>
+        <button type="button" class="toggle-btn" [class.active]="viewMode === 'calendar'" (click)="switchViewMode('calendar')">
+          <mat-icon>calendar_month</mat-icon>
+          <span>Kalender Bulanan</span>
+        </button>
+      </div>
+
+      <div class="calendar-nav" *ngIf="viewMode === 'calendar'">
+        <button type="button" mat-icon-button aria-label="Bulan sebelumnya" (click)="prevMonth()">
+          <mat-icon>chevron_left</mat-icon>
+        </button>
+        <strong class="month-label">{{ calendarMonthLabel }}</strong>
+        <button type="button" mat-icon-button aria-label="Bulan berikutnya" (click)="nextMonth()">
+          <mat-icon>chevron_right</mat-icon>
+        </button>
+        <button type="button" mat-stroked-button (click)="goTodayMonth()">Bulan Ini</button>
+      </div>
+    </div>
+
+    <div class="filter-bar">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="filter-search">
+        <mat-label>Cari judul rapat, lokasi, atau nomor undangan</mat-label>
+        <input matInput [(ngModel)]="searchQuery" (keyup.enter)="loadRapat()" placeholder="Ketik kata kunci lalu Enter...">
+        <button mat-icon-button matSuffix type="button" aria-label="Cari" (click)="loadRapat()">
+          <mat-icon>search</mat-icon>
+        </button>
+      </mat-form-field>
+
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>Status Rapat</mat-label>
+        <mat-select [(ngModel)]="filterStatus" (selectionChange)="loadRapat()">
+          <mat-option value="">Semua Status</mat-option>
+          <mat-option value="TERJADWAL">Terjadwal</mat-option>
+          <mat-option value="BERLANGSUNG">Sedang Berlangsung</mat-option>
+          <mat-option value="SELESAI">Selesai</mat-option>
+          <mat-option value="DIBATALKAN">Dibatalkan</mat-option>
+        </mat-select>
+      </mat-form-field>
+
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>Kategori Rapat</mat-label>
+        <mat-select [(ngModel)]="filterKategori" (selectionChange)="loadRapat()">
+          <mat-option value="">Semua Kategori</mat-option>
+          <mat-option value="PLENO">Rapat Pleno</mat-option>
+          <mat-option value="KOORDINASI_INTERNAL">Koordinasi Internal</mat-option>
+          <mat-option value="GAKKUMDU">Sentra Gakkumdu</mat-option>
+          <mat-option value="EKSTERNAL">Rapat Eksternal</mat-option>
+          <mat-option value="LAINNYA">Lainnya</mat-option>
+        </mat-select>
+      </mat-form-field>
+
+      <button type="button" mat-stroked-button *ngIf="searchQuery || filterStatus || filterKategori" (click)="resetFilters()">
+        Reset
+      </button>
+    </div>
+
+    <!-- Loading -->
+    <div class="state-center" *ngIf="isLoading">
+      <mat-progress-spinner diameter="36" mode="indeterminate"></mat-progress-spinner>
+      <p>Memuat agenda rapat...</p>
+    </div>
+
+    <!-- ===================================== -->
+    <!-- MODE 1: DAFTAR RAPAT                  -->
+    <!-- ===================================== -->
+    <ng-container *ngIf="!isLoading && viewMode === 'list'">
+      <div class="state-center" *ngIf="items.length === 0">
+        <mat-icon class="empty-icon">event_busy</mat-icon>
+        <h3>Belum ada agenda rapat</h3>
+        <p>Buat agenda rapat baru atau konversi langsung dari Surat Undangan resmi maupun Disposisi Surat Masuk.</p>
+      </div>
+
+      <div class="rapat-list" *ngIf="items.length > 0">
+        <article class="rapat-row" *ngFor="let item of items" (click)="openDetail(item)">
+          <div class="date-badge-col">
+            <span class="db-day">{{ item.tanggal_rapat | date:'dd' }}</span>
+            <span class="db-mon">{{ item.tanggal_rapat | date:'MMM yyyy' }}</span>
+            <span class="db-time">{{ item.waktu_mulai }} WIB</span>
+          </div>
+
+          <div class="row-main">
+            <div class="row-badges">
+              <span class="kat-chip">{{ item.kategori_label }}</span>
+              <span class="status-chip" [ngClass]="'status-' + item.status.toLowerCase()">
+                {{ getStatusLabel(item.status) }}
+              </span>
+              <span class="sifat-chip" [ngClass]="'sifat-' + item.sifat.toLowerCase()">
+                <mat-icon *ngIf="item.sifat === 'RAHASIA'">lock</mat-icon>
+                {{ item.sifat }}
+              </span>
+              <span class="link-chip link-disp" *ngIf="item.disposisi_id">
+                <mat-icon>forward_to_inbox</mat-icon> Dari Disposisi
+              </span>
+              <span class="link-chip link-und" *ngIf="item.surat_undangan_id">
+                <mat-icon>mail</mat-icon> Dari Surat Undangan
+              </span>
+              <span class="qr-chip" *ngIf="item.notulensi_summary?.status === 'FINAL_TERVERIFIKASI'" (click)="openPublicVerify(item.notulensi_summary?.qr_verification_token, $event)">
+                <mat-icon>verified</mat-icon> Notulensi QR SHA-256
+              </span>
+              <span class="draft-notul-chip" *ngIf="item.notulensi_summary?.status === 'DRAFT'">
+                Draft Notulensi
+              </span>
+            </div>
+
+            <h3 class="row-title">{{ item.judul_rapat }}</h3>
+            <p class="row-sub" *ngIf="item.nomor_undangan">No. Undangan: <strong>{{ item.nomor_undangan }}</strong></p>
+
+            <div class="row-meta">
+              <span><mat-icon>location_on</mat-icon> {{ item.lokasi }}</span>
+              <span><mat-icon>groups</mat-icon> Hadir: <strong>{{ item.stats.hadir_count }}/{{ item.stats.total_peserta }}</strong></span>
+              <span><mat-icon>checklist</mat-icon> Action Items: <strong>{{ item.stats.done_action_items }}/{{ item.stats.total_action_items }}</strong></span>
+              <span *ngIf="item.pimpinan_rapat"><mat-icon>record_voice_over</mat-icon> Pimpinan: {{ item.pimpinan_rapat.name }}</span>
+            </div>
+          </div>
+
+          <div class="row-actions" (click)="$event.stopPropagation()">
+            <button mat-stroked-button color="primary" (click)="openDetail(item)">
+              <mat-icon>open_in_new</mat-icon> Kelola Rapat
+            </button>
+          </div>
+        </article>
+      </div>
+    </ng-container>
+
+    <!-- ===================================== -->
+    <!-- MODE 2: KALENDER BULANAN RINGAN       -->
+    <!-- ===================================== -->
+    <div class="calendar-wrapper" *ngIf="!isLoading && viewMode === 'calendar'">
+      <div class="calendar-weekdays">
+        <div class="cal-wday" *ngFor="let day of weekdayHeaders">{{ day }}</div>
+      </div>
+      <div class="calendar-grid">
+        <div
+          class="cal-cell"
+          *ngFor="let cell of calendarCells"
+          [class.out-month]="!cell.inCurrentMonth"
+          [class.is-today]="cell.isToday">
+          <div class="cal-date-num">{{ cell.dayNumber }}</div>
+          <div class="cal-events">
+            <button
+              type="button"
+              class="cal-event-pill"
+              *ngFor="let ev of cell.meetings"
+              [ngClass]="'ev-' + ev.status.toLowerCase()"
+              (click)="openDetail(ev)"
+              [matTooltip]="ev.waktu_mulai + ' WIB — ' + ev.judul_rapat + ' (' + ev.lokasi + ')'">
+              <span class="ev-time">{{ ev.waktu_mulai }}</span>
+              <span class="ev-title">{{ ev.judul_rapat }}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </mat-card-content>
+</mat-card>
+
+<!-- Modal Buat / Edit Agenda Rapat -->
+<app-rapat-form-modal
+  [isOpen]="showFormModal"
+  [editRapat]="editingRapat"
+  (closed)="showFormModal = false; editingRapat = null"
+  (saved)="onFormSaved($event)">
+</app-rapat-form-modal>
+
+<!-- Modal Detail Rapat 3-Tab (Daftar Hadir, E-Notulensi QR, Action Items) -->
+<app-rapat-detail-modal
+  [isOpen]="showDetailModal"
+  [rapatId]="selectedRapatId"
+  [reloadTrigger]="detailReloadTrigger"
+  (closed)="showDetailModal = false; selectedRapatId = null"
+  (editRequested)="openEditFromDetail($event)"
+  (changed)="onDetailChanged()">
+</app-rapat-detail-modal>

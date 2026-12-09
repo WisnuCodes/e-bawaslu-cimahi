@@ -1,0 +1,505 @@
+<div class="modal-backdrop" *ngIf="isOpen">
+  <div class="detail-modal-panel" role="dialog" aria-modal="true" aria-labelledby="rapat-detail-title">
+    <div class="modal-header">
+      <div>
+        <h3 class="modal-title" id="rapat-detail-title">Detail Agenda Rapat &amp; E-Notulensi</h3>
+        <p class="modal-subtitle" *ngIf="rapat">
+          <strong>{{ rapat.judul_rapat }}</strong>
+          <span *ngIf="rapat.nomor_undangan"> &bull; No: {{ rapat.nomor_undangan }}</span>
+        </p>
+      </div>
+      <button type="button" mat-icon-button aria-label="Tutup detail rapat" (click)="onClose()">
+        <mat-icon>close</mat-icon>
+      </button>
+    </div>
+
+    <div class="state-center" *ngIf="isLoadingDetail">
+      <mat-progress-spinner diameter="34" mode="indeterminate"></mat-progress-spinner>
+      <p>Memuat detail rapat, daftar hadir, &amp; E-Notulensi...</p>
+    </div>
+
+    <div class="detail-body" *ngIf="!isLoadingDetail && rapat as r">
+      <!-- Badges Ringkas -->
+      <div class="detail-badges">
+        <span class="kat-chip">{{ r.kategori_label }}</span>
+        <span class="sifat-chip" [ngClass]="'sifat-' + r.sifat.toLowerCase()">
+          <mat-icon *ngIf="r.sifat === 'RAHASIA'">lock</mat-icon>
+          Sifat: {{ r.sifat }}
+        </span>
+        <span class="status-chip" [ngClass]="'status-' + r.status.toLowerCase()">
+          {{ getStatusLabel(r.status) }}
+        </span>
+        <span class="qr-chip" *ngIf="r.notulensi?.status === 'FINAL_TERVERIFIKASI'">
+          <mat-icon>verified</mat-icon> Notulensi Terverifikasi QR (SHA-256)
+        </span>
+      </div>
+
+      <!-- 3 Tab Navigasi Rapi -->
+      <div class="detail-tabs">
+        <button type="button" class="dtab-btn" [class.active]="activeTab === 'info'" (click)="activeTab = 'info'">
+          <mat-icon>groups</mat-icon>
+          <span>Informasi &amp; Daftar Hadir ({{ r.stats.hadir_count }}/{{ r.stats.total_peserta }})</span>
+        </button>
+        <button type="button" class="dtab-btn" [class.active]="activeTab === 'notulensi'" (click)="activeTab = 'notulensi'">
+          <mat-icon>description</mat-icon>
+          <span>E-Notulensi &amp; QR Verifikasi</span>
+        </button>
+        <button type="button" class="dtab-btn" [class.active]="activeTab === 'action_items'" (click)="activeTab = 'action_items'">
+          <mat-icon>checklist</mat-icon>
+          <span>Action Item Tracker ({{ r.stats.done_action_items }}/{{ r.stats.total_action_items }})</span>
+        </button>
+      </div>
+
+      <!-- ===================================== -->
+      <!-- TAB 1: INFORMASI & DAFTAR HADIR       -->
+      <!-- ===================================== -->
+      <div class="tab-content" *ngIf="activeTab === 'info'">
+        <!-- Tautan 3-Arah ke Disposisi / Surat Undangan Asal -->
+        <div class="link-banner link-disposisi" *ngIf="r.disposisi">
+          <mat-icon>forward_to_inbox</mat-icon>
+          <div class="link-text">
+            <strong>Tertaut ke Disposisi Surat Masuk:</strong>
+            <span>{{ r.disposisi.no_surat_masuk }} &mdash; {{ r.disposisi.perihal_surat_masuk }}</span>
+            <small>Instruksi: "{{ r.disposisi.instruksi }}"</small>
+          </div>
+          <a mat-stroked-button color="primary" routerLink="/dashboard/disposisi" (click)="onClose()">
+            <mat-icon>open_in_new</mat-icon> Buka Disposisi
+          </a>
+        </div>
+
+        <div class="link-banner link-undangan" *ngIf="r.surat_undangan">
+          <mat-icon>mail</mat-icon>
+          <div class="link-text">
+            <strong>Dikonversi dari Surat Undangan Resmi (Opsi 1):</strong>
+            <span>{{ r.surat_undangan.nomor_surat_resmi || '[Draft]' }} &mdash; {{ r.surat_undangan.perihal }}</span>
+          </div>
+          <a mat-stroked-button color="primary" [routerLink]="['/dashboard/surat-keluar']" [queryParams]="{ draft_id: r.surat_undangan.draft_id }" (click)="onClose()">
+            <mat-icon>open_in_new</mat-icon> Lihat Surat
+          </a>
+        </div>
+
+        <!-- Toolbar Status & Edit -->
+        <div class="action-toolbar">
+          <button type="button" mat-stroked-button *ngIf="r.permissions.can_edit_rapat" (click)="editRequested.emit(r)">
+            <mat-icon>edit</mat-icon> Edit Jadwal
+          </button>
+          <button type="button" mat-flat-button color="primary" *ngIf="r.permissions.can_manage && r.status === 'TERJADWAL'" [disabled]="isUpdatingStatus" (click)="changeRapatStatus('BERLANGSUNG')">
+            <mat-icon>play_arrow</mat-icon> Mulai Rapat
+          </button>
+          <button type="button" mat-flat-button class="btn-green" *ngIf="r.permissions.can_manage && (r.status === 'TERJADWAL' || r.status === 'BERLANGSUNG')" [disabled]="isUpdatingStatus" (click)="changeRapatStatus('SELESAI')">
+            <mat-icon>check_circle</mat-icon> Tandai Selesai
+          </button>
+          <button type="button" mat-stroked-button color="warn" *ngIf="r.permissions.can_manage && r.status !== 'DIBATALKAN' && r.notulensi?.status !== 'FINAL_TERVERIFIKASI'" [disabled]="isUpdatingStatus" (click)="changeRapatStatus('DIBATALKAN')">
+            <mat-icon>cancel</mat-icon> Batalkan Rapat
+          </button>
+        </div>
+
+        <!-- Inline Form Pembatalan -->
+        <div class="inline-box box-red" *ngIf="showCancelForm">
+          <h4>Konfirmasi Pembatalan Agenda Rapat</h4>
+          <mat-form-field appearance="outline" subscriptSizing="dynamic" class="full-width">
+            <mat-label>Alasan Pembatalan * (Minimal 5 karakter)</mat-label>
+            <textarea matInput [(ngModel)]="alasanBatal" rows="2" placeholder="Tuliskan alasan pembatalan jadwal..."></textarea>
+          </mat-form-field>
+          <div class="inline-actions">
+            <button type="button" mat-stroked-button (click)="showCancelForm = false">Tutup</button>
+            <button type="button" mat-flat-button color="warn" [disabled]="isUpdatingStatus || alasanBatal.trim().length < 5" (click)="submitCancelRapat()">
+              Konfirmasi Batalkan
+            </button>
+          </div>
+        </div>
+
+        <!-- Banner Pembatalan -->
+        <div class="inline-box box-red" *ngIf="r.status === 'DIBATALKAN' && r.catatan_pembatalan">
+          <strong>Agenda Rapat Dibatalkan:</strong> {{ r.catatan_pembatalan }}
+        </div>
+
+        <!-- Grid Metadata Rapat -->
+        <div class="info-grid">
+          <div class="info-box">
+            <span class="info-label">Tanggal &amp; Waktu</span>
+            <strong>{{ r.tanggal_rapat | date:'EEEE, dd MMMM yyyy' }}</strong>
+            <small>{{ r.waktu_mulai }} {{ r.waktu_selesai ? ('s.d. ' + r.waktu_selesai) : '' }} WIB</small>
+          </div>
+          <div class="info-box">
+            <span class="info-label">Lokasi &amp; Mode Pelaksanaan</span>
+            <strong>{{ r.lokasi }}</strong>
+            <small *ngIf="r.tautan_daring">
+              Daring: <a [href]="r.tautan_daring" target="_blank" rel="noopener">{{ r.tautan_daring }}</a>
+            </small>
+          </div>
+          <div class="info-box">
+            <span class="info-label">Pimpinan Rapat &amp; Notulis</span>
+            <strong>Pimpinan: {{ r.pimpinan_rapat?.name || '-' }}</strong>
+            <small>Notulis: {{ r.notulis?.name || r.pembuat?.name || '-' }}</small>
+          </div>
+          <div class="info-box">
+            <span class="info-label">Divisi Penyelenggara</span>
+            <strong>{{ r.divisi?.nama_divisi || 'Sekretariat Bawaslu Kota Cimahi' }}</strong>
+            <small>Dibuat oleh: {{ r.pembuat?.name }}</small>
+          </div>
+        </div>
+
+        <div class="prose-card">
+          <h4>Agenda Pembahasan</h4>
+          <p class="whitespace-pre">{{ r.agenda_pembahasan }}</p>
+        </div>
+
+        <!-- Kartu Konfirmasi Kehadiran Diri Sendiri (Peserta Terdaftar) -->
+        <div class="self-checkin-bar" *ngIf="r.permissions.can_self_checkin && r.my_presensi as mp">
+          <div>
+            <strong>Presensi Anda ({{ mp.peran_rapat }}):</strong>
+            <span class="hadir-pill" [ngClass]="'kehadiran-' + mp.status_kehadiran.toLowerCase()">
+              {{ getKehadiranLabel(mp.status_kehadiran) }}
+            </span>
+            <small *ngIf="mp.waktu_hadir"> &bull; Tercatat {{ mp.waktu_hadir | date:'dd MMM yyyy, HH:mm' }} WIB</small>
+          </div>
+          <div class="checkin-btns">
+            <button type="button" mat-flat-button color="primary" [disabled]="isUpdatingPresensi || mp.status_kehadiran === 'HADIR'" (click)="selfCheckin('HADIR')">
+              <mat-icon>how_to_reg</mat-icon> Konfirmasi Hadir
+            </button>
+            <button type="button" mat-stroked-button [disabled]="isUpdatingPresensi || mp.status_kehadiran === 'IZIN'" (click)="selfCheckin('IZIN')">
+              <mat-icon>event_busy</mat-icon> Izin
+            </button>
+          </div>
+        </div>
+
+        <!-- Daftar Hadir Peserta -->
+        <div class="section-card">
+          <div class="section-head">
+            <h4><mat-icon>fact_check</mat-icon> Daftar Hadir Peserta ({{ r.stats.hadir_count }} Hadir / {{ r.stats.total_peserta }} Total)</h4>
+            <button type="button" mat-stroked-button color="primary" *ngIf="r.permissions.can_manage && r.status !== 'DIBATALKAN'" (click)="showAddPeserta = !showAddPeserta">
+              <mat-icon>person_add</mat-icon> Tambah Peserta
+            </button>
+          </div>
+
+          <!-- Inline Form Tambah Peserta -->
+          <div class="inline-box box-blue" *ngIf="showAddPeserta">
+            <div class="mode-switch">
+              <button type="button" class="mini-tab" [class.active]="pesertaMode === 'internal'" (click)="pesertaMode = 'internal'">Pegawai Internal</button>
+              <button type="button" class="mini-tab" [class.active]="pesertaMode === 'eksternal'" (click)="pesertaMode = 'eksternal'">Tamu Eksternal</button>
+            </div>
+
+            <div class="add-peserta-grid" *ngIf="pesertaMode === 'internal'">
+              <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                <mat-label>Pilih Pegawai Internal</mat-label>
+                <mat-select [(ngModel)]="newPesertaUserId">
+                  <mat-option *ngFor="let p of pegawaiOptions" [value]="p.user_id">
+                    {{ p.name }} ({{ p.role }})
+                  </mat-option>
+                </mat-select>
+              </mat-form-field>
+              <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                <mat-label>Peran Rapat</mat-label>
+                <mat-select [(ngModel)]="newPesertaPeran">
+                  <mat-option value="PESERTA">Peserta</mat-option>
+                  <mat-option value="PIMPINAN">Pimpinan</mat-option>
+                  <mat-option value="NOTULIS">Notulis</mat-option>
+                  <mat-option value="NARASUMBER">Narasumber</mat-option>
+                </mat-select>
+              </mat-form-field>
+            </div>
+
+            <div class="add-peserta-grid ext-grid" *ngIf="pesertaMode === 'eksternal'">
+              <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                <mat-label>Nama Lengkap *</mat-label>
+                <input matInput [(ngModel)]="newPesertaNamaExt">
+              </mat-form-field>
+              <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                <mat-label>Instansi</mat-label>
+                <input matInput [(ngModel)]="newPesertaInstansiExt">
+              </mat-form-field>
+              <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                <mat-label>Jabatan</mat-label>
+                <input matInput [(ngModel)]="newPesertaJabatan">
+              </mat-form-field>
+              <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                <mat-label>Peran</mat-label>
+                <mat-select [(ngModel)]="newPesertaPeran">
+                  <mat-option value="PESERTA">Peserta</mat-option>
+                  <mat-option value="NARASUMBER">Narasumber</mat-option>
+                </mat-select>
+              </mat-form-field>
+            </div>
+
+            <div class="inline-actions">
+              <button type="button" mat-stroked-button (click)="showAddPeserta = false">Batal</button>
+              <button type="button" mat-flat-button color="primary" [disabled]="isSavingPeserta" (click)="submitAddPeserta()">
+                Simpan Peserta
+              </button>
+            </div>
+          </div>
+
+          <!-- Tabel Peserta -->
+          <div class="table-scroll">
+            <table class="peserta-table" *ngIf="r.peserta && r.peserta.length > 0">
+              <thead>
+                <tr>
+                  <th>Nama &amp; Instansi</th>
+                  <th>Peran</th>
+                  <th>Status Kehadiran</th>
+                  <th>Waktu Hadir</th>
+                  <th *ngIf="r.permissions.can_manage">Kontrol Presensi</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let p of r.peserta">
+                  <td>
+                    <div class="p-name">
+                      <strong>{{ p.nama }}</strong>
+                      <span class="ext-tag" *ngIf="p.is_eksternal">Eksternal</span>
+                    </div>
+                    <small class="p-sub">{{ p.jabatan_peserta }} &bull; {{ p.instansi }}</small>
+                  </td>
+                  <td><span class="peran-chip">{{ p.peran_rapat }}</span></td>
+                  <td>
+                    <span class="hadir-pill" [ngClass]="'kehadiran-' + p.status_kehadiran.toLowerCase()">
+                      {{ getKehadiranLabel(p.status_kehadiran) }}
+                    </span>
+                  </td>
+                  <td class="time-cell">
+                    {{ p.waktu_hadir ? (p.waktu_hadir | date:'dd MMM, HH:mm') + ' WIB' : '-' }}
+                  </td>
+                  <td *ngIf="r.permissions.can_manage">
+                    <div class="presensi-ctrl">
+                      <button type="button" class="mini-btn btn-h" [class.selected]="p.status_kehadiran === 'HADIR'" (click)="setPesertaKehadiran(p, 'HADIR')" title="Tandai Hadir">Hadir</button>
+                      <button type="button" class="mini-btn btn-i" [class.selected]="p.status_kehadiran === 'IZIN'" (click)="setPesertaKehadiran(p, 'IZIN')" title="Tandai Izin">Izin</button>
+                      <button type="button" class="mini-btn btn-t" [class.selected]="p.status_kehadiran === 'TIDAK_HADIR'" (click)="setPesertaKehadiran(p, 'TIDAK_HADIR')" title="Tandai Tidak Hadir">Alpa</button>
+                      <button type="button" mat-icon-button color="warn" aria-label="Hapus peserta" (click)="deletePeserta(p)">
+                        <mat-icon>delete_outline</mat-icon>
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- ===================================== -->
+      <!-- TAB 2: E-NOTULENSI & QR VERIFIKASI    -->
+      <!-- ===================================== -->
+      <div class="tab-content" *ngIf="activeTab === 'notulensi'">
+        <!-- Banner Notulensi Terverifikasi QR SHA-256 -->
+        <div class="verified-banner" *ngIf="r.notulensi?.status === 'FINAL_TERVERIFIKASI' && r.notulensi as notul">
+          <div class="verified-head">
+            <mat-icon>verified</mat-icon>
+            <div>
+              <h4>Notulensi Resmi Terverifikasi Digital (SHA-256)</h4>
+              <p>
+                Nomor Dokumen: <strong>{{ notul.nomor_notulensi }}</strong>
+                &bull; Disahkan oleh {{ notul.finalized_by?.name || '-' }} pada {{ notul.finalized_at | date:'dd MMM yyyy, HH:mm' }} WIB
+              </p>
+            </div>
+          </div>
+
+          <div class="qr-meta-box">
+            <div><strong>Token QR Publik:</strong> <code>{{ notul.qr_verification_token }}</code></div>
+            <div *ngIf="notul.document_hash"><strong>Sidik Jari SHA-256:</strong> <code>{{ notul.document_hash }}</code></div>
+          </div>
+
+          <div class="verified-actions">
+            <button type="button" mat-flat-button color="primary" (click)="downloadSignedPdf()" [disabled]="isDownloadingSigned">
+              <mat-icon>download</mat-icon>
+              {{ isDownloadingSigned ? 'Mengunduh...' : 'Unduh PDF Notulensi Ber-QR' }}
+            </button>
+            <button type="button" mat-stroked-button color="primary" *ngIf="notul.qr_verification_token" (click)="openPublicVerifyPage(notul.qr_verification_token)">
+              <mat-icon>qr_code_scanner</mat-icon> Buka Portal Verifikasi Publik
+            </button>
+            <button type="button" mat-stroked-button (click)="togglePdfPreview()">
+              <mat-icon>picture_as_pdf</mat-icon> {{ showPdfPreview ? 'Tutup Pratinjau PDF' : 'Pratinjau PDF' }}
+            </button>
+            <a mat-stroked-button routerLink="/dashboard/arsip" (click)="onClose()">
+              <mat-icon>folder_shared</mat-icon> Lihat di E-Arsip
+            </a>
+          </div>
+        </div>
+
+        <!-- Form Penyusunan / Tampilan E-Notulensi -->
+        <div class="notulensi-editor" *ngIf="r.notulensi?.status !== 'FINAL_TERVERIFIKASI'">
+          <div class="notulensi-toolbar">
+            <button type="button" mat-stroked-button color="primary" (click)="togglePdfPreview()">
+              <mat-icon>picture_as_pdf</mat-icon> {{ showPdfPreview ? 'Tutup Pratinjau PDF' : 'Pratinjau PDF Draft' }}
+            </button>
+            <button type="button" mat-stroked-button *ngIf="r.permissions.can_edit_notulensi" [disabled]="isSavingNotulensi" (click)="saveDraftNotulensi()">
+              <mat-icon>save</mat-icon> {{ isSavingNotulensi ? 'Menyimpan...' : 'Simpan Draft Notulensi' }}
+            </button>
+            <button type="button" mat-flat-button class="btn-green" *ngIf="r.permissions.can_finalize_notulensi" [disabled]="isFinalizingNotulensi" (click)="showFinalizeConfirm = !showFinalizeConfirm">
+              <mat-icon>verified</mat-icon> Finalisasi &amp; Terbitkan Notulensi (+ Auto QR SHA-256)
+            </button>
+          </div>
+
+          <!-- Konfirmasi Finalisasi Atomik -->
+          <div class="inline-box box-green" *ngIf="showFinalizeConfirm">
+            <h4>Konfirmasi Finalisasi &amp; Pengesahan E-Notulensi Resmi</h4>
+            <p class="small-desc">
+              Sistem akan mencetak PDF Notulensi &amp; Daftar Hadir berkop dinas Bawaslu, mengunci dokumen ke E-Arsip, membubuhkan segel QR-Code Kriptografis <code>SHA-256</code>, mengubah status rapat menjadi <strong>SELESAI</strong>, dan mengirim notifikasi ke peserta. Setelah final, notulensi bersifat <strong>immutable</strong> (tidak dapat diubah).
+            </p>
+            <mat-checkbox *ngIf="r.disposisi_id" [(ngModel)]="autoAttachDisposisi" color="primary">
+              Tautkan otomatis PDF Notulensi Ber-QR ini sebagai lampiran bukti tindak lanjut pada Disposisi terkait
+            </mat-checkbox>
+            <div class="inline-actions">
+              <button type="button" mat-stroked-button (click)="showFinalizeConfirm = false" [disabled]="isFinalizingNotulensi">Batal</button>
+              <button type="button" mat-flat-button class="btn-green" [disabled]="isFinalizingNotulensi || ringkasanPembahasan.trim().length < 5 || keputusanRapat.trim().length < 5" (click)="submitFinalisasiNotulensi()">
+                <mat-icon *ngIf="!isFinalizingNotulensi">verified</mat-icon>
+                <mat-progress-spinner *ngIf="isFinalizingNotulensi" diameter="18" mode="indeterminate"></mat-progress-spinner>
+                {{ isFinalizingNotulensi ? 'Menerbitkan & Stamping QR...' : 'Finalisasi & Terbitkan Sekarang' }}
+              </button>
+            </div>
+          </div>
+
+          <mat-form-field appearance="outline" subscriptSizing="dynamic" class="full-width">
+            <mat-label>Ringkasan Jalannya Pembahasan *</mat-label>
+            <textarea matInput [(ngModel)]="ringkasanPembahasan" rows="5" [readonly]="!r.permissions.can_edit_notulensi" placeholder="Catat poin-poin diskusi, paparan, dan masukan peserta rapat..."></textarea>
+          </mat-form-field>
+
+          <mat-form-field appearance="outline" subscriptSizing="dynamic" class="full-width">
+            <mat-label>Keputusan &amp; Kesimpulan Rapat *</mat-label>
+            <textarea matInput [(ngModel)]="keputusanRapat" rows="4" [readonly]="!r.permissions.can_edit_notulensi" placeholder="Tuliskan keputusan resmi yang disepakati dalam rapat..."></textarea>
+          </mat-form-field>
+
+          <mat-form-field appearance="outline" subscriptSizing="dynamic" class="full-width">
+            <mat-label>Catatan Tambahan (Opsional)</mat-label>
+            <textarea matInput [(ngModel)]="catatanTambahan" rows="2" [readonly]="!r.permissions.can_edit_notulensi" placeholder="Catatan lain yang relevan..."></textarea>
+          </mat-form-field>
+        </div>
+
+        <!-- Tampilan Read-Only Notulensi Final -->
+        <div class="prose-card" *ngIf="r.notulensi?.status === 'FINAL_TERVERIFIKASI' && r.notulensi as notul">
+          <h4>Ringkasan Pembahasan</h4>
+          <p class="whitespace-pre">{{ notul.ringkasan_pembahasan }}</p>
+          <h4 style="margin-top: 14px;">Keputusan Rapat</h4>
+          <p class="whitespace-pre">{{ notul.keputusan_rapat }}</p>
+          <div *ngIf="notul.catatan_tambahan" style="margin-top: 10px;">
+            <strong>Catatan Tambahan:</strong> {{ notul.catatan_tambahan }}
+          </div>
+        </div>
+
+        <!-- Panel Pratinjau PDF Inline -->
+        <div class="pdf-preview-panel" *ngIf="showPdfPreview">
+          <div class="pdf-preview-header">
+            <span>
+              <mat-icon>picture_as_pdf</mat-icon>
+              <strong>Pratinjau PDF Notulensi &amp; Daftar Hadir</strong>
+            </span>
+            <div class="pdf-btns">
+              <button type="button" mat-stroked-button (click)="openPdfNewTab()">
+                <mat-icon>open_in_new</mat-icon> Tab Baru
+              </button>
+              <button type="button" mat-icon-button aria-label="Tutup pratinjau" (click)="closePdfPreview()">
+                <mat-icon>close</mat-icon>
+              </button>
+            </div>
+          </div>
+          <div class="state-center" *ngIf="isLoadingPdf">
+            <mat-progress-spinner diameter="30" mode="indeterminate"></mat-progress-spinner>
+            <p>Merender PDF Notulensi &amp; Daftar Hadir...</p>
+          </div>
+          <iframe *ngIf="!isLoadingPdf && pdfSafeUrl" [src]="pdfSafeUrl" class="pdf-iframe" title="Pratinjau PDF Notulensi Rapat"></iframe>
+        </div>
+      </div>
+
+      <!-- ===================================== -->
+      <!-- TAB 3: ACTION ITEM TRACKER            -->
+      <!-- ===================================== -->
+      <div class="tab-content" *ngIf="activeTab === 'action_items'">
+        <div class="section-head">
+          <h4><mat-icon>assignment_turned_in</mat-icon> Daftar Tindak Lanjut Rapat ({{ r.stats.done_action_items }} Selesai / {{ r.stats.total_action_items }} Total)</h4>
+          <button type="button" mat-flat-button color="primary" *ngIf="r.permissions.can_manage && r.status !== 'DIBATALKAN'" (click)="showAddActionForm = !showAddActionForm">
+            <mat-icon>add_task</mat-icon> Tambah Action Item
+          </button>
+        </div>
+
+        <!-- Form Tambah Action Item -->
+        <div class="inline-box box-blue" *ngIf="showAddActionForm">
+          <h4>Tambah Tugas Tindak Lanjut Baru</h4>
+          <div class="action-form-grid">
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <mat-label>Penanggung Jawab (PIC) *</mat-label>
+              <mat-select [(ngModel)]="newActionPicId">
+                <mat-option *ngFor="let p of pegawaiOptions" [value]="p.user_id">
+                  {{ p.name }} ({{ p.role }})
+                </mat-option>
+              </mat-select>
+            </mat-form-field>
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <mat-label>Tenggat Waktu (Opsional)</mat-label>
+              <input matInput type="date" [(ngModel)]="newActionBatasWaktu">
+            </mat-form-field>
+            <mat-form-field appearance="outline" subscriptSizing="dynamic" class="span-2">
+              <mat-label>Uraian Tugas / Tindak Lanjut *</mat-label>
+              <textarea matInput [(ngModel)]="newActionUraian" rows="2" placeholder="Jelaskan tugas konkret yang harus ditindaklanjuti..."></textarea>
+            </mat-form-field>
+          </div>
+          <div class="inline-actions">
+            <button type="button" mat-stroked-button (click)="showAddActionForm = false">Batal</button>
+            <button type="button" mat-flat-button color="primary" [disabled]="isSavingAction || !newActionPicId || newActionUraian.trim().length < 5" (click)="submitAddActionItem()">
+              Simpan Action Item
+            </button>
+          </div>
+        </div>
+
+        <!-- Daftar Action Items -->
+        <div class="empty-mini" *ngIf="!r.action_items || r.action_items.length === 0">
+          <mat-icon>checklist</mat-icon>
+          <p>Belum ada action item tindak lanjut untuk rapat ini.</p>
+        </div>
+
+        <div class="action-list" *ngIf="r.action_items && r.action_items.length > 0">
+          <div class="action-card" *ngFor="let item of r.action_items" [ngClass]="'ac-' + item.status.toLowerCase()">
+            <div class="action-card-top">
+              <div class="action-main">
+                <span class="ac-status-pill" [ngClass]="'acs-' + item.status.toLowerCase()">
+                  {{ getActionStatusLabel(item.status) }}
+                </span>
+                <p class="ac-uraian">{{ item.uraian_tugas }}</p>
+                <div class="ac-meta">
+                  <span><mat-icon>person</mat-icon> PIC: <strong>{{ item.pic?.name }}</strong> ({{ item.pic?.role }})</span>
+                  <span *ngIf="item.batas_waktu"><mat-icon>event</mat-icon> Tenggat: {{ item.batas_waktu | date:'dd MMM yyyy' }}</span>
+                  <span *ngIf="item.completed_at"><mat-icon>check_circle</mat-icon> Selesai: {{ item.completed_at | date:'dd MMM yyyy, HH:mm' }} WIB</span>
+                </div>
+                <div class="ac-catatan" *ngIf="item.catatan_hasil && editingActionId !== item.id">
+                  <strong>Catatan Hasil:</strong> {{ item.catatan_hasil }}
+                </div>
+              </div>
+
+              <div class="ac-controls" *ngIf="item.can_update || item.can_delete">
+                <button type="button" class="mini-btn btn-p" *ngIf="item.can_update && item.status === 'TODO'" (click)="quickSetActionStatus(item, 'IN_PROGRESS')">Mulai</button>
+                <button type="button" class="mini-btn btn-h" *ngIf="item.can_update && item.status !== 'DONE'" (click)="quickSetActionStatus(item, 'DONE')">Selesai</button>
+                <button type="button" mat-icon-button *ngIf="item.can_update" matTooltip="Update Progres & Catatan" (click)="startEditAction(item)">
+                  <mat-icon>edit_note</mat-icon>
+                </button>
+                <button type="button" mat-icon-button color="warn" *ngIf="item.can_delete" matTooltip="Hapus Action Item" (click)="deleteActionItem(item)">
+                  <mat-icon>delete_outline</mat-icon>
+                </button>
+              </div>
+            </div>
+
+            <!-- Inline Update Progres & Catatan Hasil -->
+            <div class="inline-edit-action" *ngIf="editingActionId === item.id">
+              <div class="action-form-grid">
+                <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                  <mat-label>Status Progres</mat-label>
+                  <mat-select [(ngModel)]="editingActionStatus">
+                    <mat-option value="TODO">To Do (Belum Mulai)</mat-option>
+                    <mat-option value="IN_PROGRESS">In Progress (Dikerjakan)</mat-option>
+                    <mat-option value="DONE">Done (Selesai)</mat-option>
+                  </mat-select>
+                </mat-form-field>
+                <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                  <mat-label>Catatan Hasil / Progres</mat-label>
+                  <input matInput [(ngModel)]="editingActionCatatan" placeholder="Ringkasan hasil pengerjaan...">
+                </mat-form-field>
+              </div>
+              <div class="inline-actions">
+                <button type="button" mat-stroked-button (click)="editingActionId = null">Batal</button>
+                <button type="button" mat-flat-button color="primary" [disabled]="isSavingAction" (click)="saveActionProgress(item)">Simpan Progres</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

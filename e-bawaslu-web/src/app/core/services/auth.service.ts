@@ -359,4 +359,18 @@ export class AuthService {
   get canPublishSuratKeluar(): boolean {
     return !this.isTamu && (this.isKetuaBawaslu || this.isSuperAdmin);
   }
+
+  // ==========================================
+  // HAK AKSES MODUL OPSI 4: AGENDA RAPAT & E-NOTULENSI
+  // ==========================================
+
+  // Hak mengakses menu Agenda Rapat, Daftar Hadir, & E-Notulensi (seluruh aparatur internal non-PTPS)
+  get canAccessRapat(): boolean {
+    return !!this.currentUser() && !this.isSaksiTps;
+  }
+
+  // Hak membuat agenda rapat baru (seluruh aparatur internal kecuali Tamu & PTPS)
+  get canCreateRapat(): boolean {
+    return !this.isTamu && !this.isSaksiTps && !!this.currentUser();
+  }
 }

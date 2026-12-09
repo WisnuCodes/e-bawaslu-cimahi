@@ -1,0 +1,191 @@
+<div class="modal-backdrop" *ngIf="isOpen">
+  <div class="form-modal-panel" role="dialog" aria-modal="true" aria-labelledby="rapat-form-title">
+    <div class="modal-header">
+      <div>
+        <h3 class="modal-title" id="rapat-form-title">
+          {{ isEditMode ? 'Edit Agenda Rapat' : 'Buat Agenda Rapat Baru' }}
+        </h3>
+        <p class="modal-subtitle">
+          {{ isEditMode
+            ? 'Perbarui jadwal, lokasi, atau rincian agenda rapat dinas Bawaslu Kota Cimahi.'
+            : 'Jadwalkan rapat, undang peserta internal/eksternal, & kirim pengingat WA otomatis.' }}
+        </p>
+      </div>
+      <button type="button" mat-icon-button aria-label="Tutup form" (click)="onClose()">
+        <mat-icon>close</mat-icon>
+      </button>
+    </div>
+
+    <div class="modal-body">
+      <!-- Banner Prefill Integrasi 3-Arah -->
+      <div class="prefill-banner" *ngIf="!isEditMode && prefillContext as ctx">
+        <mat-icon>{{ ctx.source === 'SURAT_UNDANGAN' ? 'mail' : 'forward_to_inbox' }}</mat-icon>
+        <div>
+          <strong>
+            {{ ctx.source === 'SURAT_UNDANGAN'
+              ? 'Konversi 1-Klik dari Surat Undangan Resmi (Opsi 1)'
+              : 'Penjadwalan Rapat Tindak Lanjut dari Disposisi Surat Masuk' }}
+          </strong>
+          <p *ngIf="ctx.source_label">{{ ctx.source_label }}</p>
+        </div>
+      </div>
+
+      <!-- Peringatan Rapat RAHASIA -->
+      <div class="rahasia-alert" *ngIf="sifat === 'RAHASIA'">
+        <mat-icon>lock</mat-icon>
+        <div>
+          <strong>Mode Rapat RAHASIA (Anti-IDOR Aktif):</strong>
+          Hanya pembuat, pimpinan rapat, notulis, peserta terdaftar, dan Super Admin yang dapat melihat rapat serta notulensinya.
+        </div>
+      </div>
+
+      <div class="form-grid-2">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic" class="span-2">
+          <mat-label>Judul / Nama Agenda Rapat *</mat-label>
+          <input matInput [(ngModel)]="judul_rapat" placeholder="Contoh: Rapat Pleno Evaluasi Data Pengawasan..." required>
+        </mat-form-field>
+
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>Kategori Rapat *</mat-label>
+          <mat-select [(ngModel)]="kategori_rapat">
+            <mat-option value="PLENO">Rapat Pleno</mat-option>
+            <mat-option value="KOORDINASI_INTERNAL">Koordinasi Internal</mat-option>
+            <mat-option value="GAKKUMDU">Sentra Gakkumdu</mat-option>
+            <mat-option value="EKSTERNAL">Rapat Eksternal</mat-option>
+            <mat-option value="LAINNYA">Lainnya</mat-option>
+          </mat-select>
+        </mat-form-field>
+
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>Sifat Rapat *</mat-label>
+          <mat-select [(ngModel)]="sifat">
+            <mat-option value="BIASA">Biasa</mat-option>
+            <mat-option value="PENTING">Penting</mat-option>
+            <mat-option value="SEGERA">Segera</mat-option>
+            <mat-option value="RAHASIA">Rahasia (Terbatas Peserta)</mat-option>
+          </mat-select>
+        </mat-form-field>
+
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>Nomor Undangan (Opsional)</mat-label>
+          <input matInput [(ngModel)]="nomor_undangan" placeholder="Contoh: 002/TI.00.00/K.JB-24/12/2026">
+        </mat-form-field>
+
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>Tanggal Rapat *</mat-label>
+          <input matInput type="date" [(ngModel)]="tanggal_rapat" required>
+        </mat-form-field>
+
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>Waktu Mulai (WIB) *</mat-label>
+          <input matInput type="time" [(ngModel)]="waktu_mulai" required>
+        </mat-form-field>
+
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>Waktu Selesai (WIB)</mat-label>
+          <input matInput type="time" [(ngModel)]="waktu_selesai">
+        </mat-form-field>
+
+        <mat-form-field appearance="outline" subscriptSizing="dynamic" class="span-2">
+          <mat-label>Lokasi / Ruang Rapat *</mat-label>
+          <input matInput [(ngModel)]="lokasi" placeholder="Contoh: Ruang Rapat Pleno Lt. 2 Bawaslu Kota Cimahi" required>
+        </mat-form-field>
+
+        <mat-form-field appearance="outline" subscriptSizing="dynamic" class="span-2">
+          <mat-label>Tautan Daring Zoom / Google Meet (Opsional jika Hybrid/Online)</mat-label>
+          <input matInput [(ngModel)]="tautan_daring" placeholder="https://meet.google.com/...">
+        </mat-form-field>
+
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>Pimpinan Rapat</mat-label>
+          <mat-select [(ngModel)]="pimpinan_rapat_id">
+            <mat-option value="">-- Pilih Pimpinan Rapat --</mat-option>
+            <mat-option *ngFor="let p of pegawaiOptions" [value]="p.user_id">
+              {{ p.name }} ({{ p.role }})
+            </mat-option>
+          </mat-select>
+        </mat-form-field>
+
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>Notulis Rapat</mat-label>
+          <mat-select [(ngModel)]="notulis_id">
+            <mat-option value="">-- Pilih Notulis --</mat-option>
+            <mat-option *ngFor="let p of pegawaiOptions" [value]="p.user_id">
+              {{ p.name }} ({{ p.role }})
+            </mat-option>
+          </mat-select>
+        </mat-form-field>
+
+        <mat-form-field appearance="outline" subscriptSizing="dynamic" class="span-2">
+          <mat-label>Agenda Pembahasan *</mat-label>
+          <textarea matInput [(ngModel)]="agenda_pembahasan" rows="3" placeholder="Tuliskan pokok bahasan rapat..." required></textarea>
+        </mat-form-field>
+      </div>
+
+      <!-- Bagian Peserta (Khusus saat Buat Baru; edit peserta tersedia lengkap di Detail Rapat) -->
+      <div class="peserta-section" *ngIf="!isEditMode">
+        <h4><mat-icon>groups</mat-icon> Daftar Peserta Rapat</h4>
+
+        <mat-form-field appearance="outline" subscriptSizing="dynamic" class="full-width">
+          <mat-label>Peserta Internal Bawaslu (Multi-Select)</mat-label>
+          <mat-select [(ngModel)]="selectedInternalIds" multiple>
+            <mat-option *ngFor="let p of pegawaiOptions" [value]="p.user_id">
+              {{ p.name }} &mdash; {{ p.role }} ({{ p.nama_divisi }})
+            </mat-option>
+          </mat-select>
+        </mat-form-field>
+
+        <!-- Tambah Peserta Eksternal -->
+        <div class="ext-box">
+          <span class="ext-title">Tambah Peserta / Narasumber Eksternal (Opsional)</span>
+          <div class="ext-inputs">
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <mat-label>Nama Lengkap</mat-label>
+              <input matInput [(ngModel)]="extNama" placeholder="Nama tamu eksternal">
+            </mat-form-field>
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <mat-label>Instansi / Lembaga</mat-label>
+              <input matInput [(ngModel)]="extInstansi" placeholder="KPU / Kejaksaan / Pemkot">
+            </mat-form-field>
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <mat-label>Jabatan</mat-label>
+              <input matInput [(ngModel)]="extJabatan" placeholder="Jabatan peserta">
+            </mat-form-field>
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <mat-label>Peran</mat-label>
+              <mat-select [(ngModel)]="extPeran">
+                <mat-option value="PESERTA">Peserta</mat-option>
+                <mat-option value="NARASUMBER">Narasumber</mat-option>
+              </mat-select>
+            </mat-form-field>
+            <button type="button" mat-stroked-button color="primary" class="ext-add-btn" (click)="addEksternalRow()">
+              <mat-icon>person_add</mat-icon> Tambah
+            </button>
+          </div>
+
+          <div class="ext-list" *ngIf="pesertaEksternal.length > 0">
+            <div class="ext-chip" *ngFor="let ex of pesertaEksternal; let i = index">
+              <span>
+                <strong>{{ ex.nama_eksternal }}</strong>
+                <small *ngIf="ex.instansi_eksternal"> &bull; {{ ex.instansi_eksternal }}</small>
+                <small> ({{ ex.peran_rapat }})</small>
+              </span>
+              <button type="button" mat-icon-button aria-label="Hapus peserta eksternal" (click)="removeEksternalRow(i)">
+                <mat-icon>close</mat-icon>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal-footer">
+      <button type="button" mat-stroked-button (click)="onClose()" [disabled]="isSubmitting">Batal</button>
+      <button type="button" mat-flat-button color="primary" (click)="submit()" [disabled]="!canSubmit() || isSubmitting">
+        <mat-icon *ngIf="!isSubmitting">{{ isEditMode ? 'save' : 'event_available' }}</mat-icon>
+        <mat-progress-spinner *ngIf="isSubmitting" diameter="18" mode="indeterminate"></mat-progress-spinner>
+        {{ isSubmitting ? 'Menyimpan...' : (isEditMode ? 'Simpan Perubahan' : 'Simpan & Jadwalkan Rapat') }}
+      </button>
+    </div>
+  </div>
+</div>
