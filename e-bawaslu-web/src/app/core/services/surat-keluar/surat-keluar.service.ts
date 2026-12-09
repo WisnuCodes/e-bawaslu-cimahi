@@ -185,6 +185,15 @@ export interface SuratKeluarDraftItem {
     is_locked?: boolean;
   } | null;
   stepper: SuratKeluarStepperStep[];
+  agenda_rapat?: Array<{
+    rapat_id: string;
+    judul_rapat: string;
+    tanggal_rapat: string | null;
+    waktu_mulai: string;
+    status: string;
+    notulensi_status: string | null;
+    qr_verification_token: string | null;
+  }>;
   permissions: {
     can_edit: boolean;
     can_ajukan: boolean;

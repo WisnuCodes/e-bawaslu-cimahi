@@ -687,6 +687,12 @@
   color: #475569;
 }
 
+.icon-purple,
+.icon-purple-soft {
+  background: #f3e8ff;
+  color: #7e22ce;
+}
+
 .action-tile-content {
   display: flex;
   flex-direction: column;

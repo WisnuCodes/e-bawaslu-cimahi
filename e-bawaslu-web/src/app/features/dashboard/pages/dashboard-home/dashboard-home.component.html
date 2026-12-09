@@ -322,6 +322,58 @@
     </div>
   </section>
 
+  <!-- WIDGET RINGKASAN AGENDA RAPAT, E-NOTULENSI, & ACTION ITEMS (OPSI 4) -->
+  <section class="disposisi-widget-section" *ngIf="authService.canAccessRapat">
+    <div class="disposisi-widget-header">
+      <div class="disposisi-widget-title-group">
+        <div class="disposisi-widget-icon icon-purple-soft">
+          <mat-icon>groups</mat-icon>
+        </div>
+        <div>
+          <div class="disposisi-widget-heading-row">
+            <h3>Ringkasan Agenda Rapat &amp; Action Items</h3>
+            <span class="disposisi-unread-pill" *ngIf="rapatService.badgeCount() > 0">
+              {{ rapatService.badgeCount() }} Agenda Aktif
+            </span>
+          </div>
+          <p class="disposisi-widget-sub">
+            Jadwal rapat dinas, daftar hadir digital, E-Notulensi ber-QR SHA-256, &amp; pelacakan tindak lanjut
+          </p>
+        </div>
+      </div>
+      <a class="progress-link link-indigo" routerLink="/dashboard/rapat">
+        <span>Buka Agenda Rapat</span>
+        <mat-icon>arrow_forward</mat-icon>
+      </a>
+    </div>
+
+    <div class="disposisi-kpi-row">
+      <a class="disp-mini-card tone-amber" [routerLink]="['/dashboard/rapat']" [queryParams]="{ status: 'TERJADWAL' }">
+        <span class="disp-mini-label">Rapat Mendatang</span>
+        <strong class="disp-mini-value">{{ rapatSummary.mendatang_count }}</strong>
+        <span class="disp-mini-hint">Agenda terjadwal aktif</span>
+      </a>
+
+      <a class="disp-mini-card tone-orange" [class.has-warning]="rapatSummary.berlangsung_count > 0" [routerLink]="['/dashboard/rapat']" [queryParams]="{ status: 'BERLANGSUNG' }">
+        <span class="disp-mini-label">Sedang Berlangsung</span>
+        <strong class="disp-mini-value">{{ rapatSummary.berlangsung_count }}</strong>
+        <span class="disp-mini-hint">{{ rapatSummary.butuh_notulensi_count }} menunggu finalisasi notulensi</span>
+      </a>
+
+      <a class="disp-mini-card tone-green" [routerLink]="['/dashboard/rapat']" [queryParams]="{ status: 'SELESAI' }">
+        <span class="disp-mini-label">Notulensi Terverifikasi QR</span>
+        <strong class="disp-mini-value">{{ rapatSummary.notulensi_terverifikasi_count }}</strong>
+        <span class="disp-mini-hint">Tersimpan resmi di E-Arsip (SHA-256)</span>
+      </a>
+
+      <a class="disp-mini-card tone-purple" [class.has-warning]="rapatSummary.action_items_aktif_saya > 0" routerLink="/dashboard/rapat">
+        <span class="disp-mini-label">Action Items Aktif Saya</span>
+        <strong class="disp-mini-value">{{ rapatSummary.action_items_aktif_saya }}</strong>
+        <span class="disp-mini-hint">Tugas tindak lanjut rapat (PIC Anda)</span>
+      </a>
+    </div>
+  </section>
+
   <!-- AKSI CEPAT LAYANAN BAWASLU -->
   <section class="quick-actions-section">
     <div class="section-header">
@@ -378,6 +430,20 @@
             <span class="tile-unread-badge" *ngIf="suratKeluarService.badgeCount() > 0">{{ suratKeluarService.badgeCount() }}</span>
           </span>
           <span class="action-tile-desc">Draft 4 template, nomor otomatis &amp; paraf berjenjang</span>
+        </div>
+      </a>
+
+      <!-- Agenda Rapat & E-Notulensi -->
+      <a routerLink="/dashboard/rapat" class="action-tile" *ngIf="authService.canAccessRapat">
+        <div class="action-tile-icon icon-purple">
+          <mat-icon>groups</mat-icon>
+        </div>
+        <div class="action-tile-content">
+          <span class="action-tile-title">
+            Agenda Rapat &amp; E-Notulensi
+            <span class="tile-unread-badge" *ngIf="rapatService.badgeCount() > 0">{{ rapatService.badgeCount() }}</span>
+          </span>
+          <span class="action-tile-desc">Daftar hadir, notulensi QR SHA-256 &amp; action items</span>
         </div>
       </a>
 

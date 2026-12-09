@@ -78,6 +78,26 @@
           <a mat-stroked-button routerLink="/dashboard/arsip" (click)="onClose()">
             <mat-icon>folder_shared</mat-icon> Lihat di E-Arsip
           </a>
+          <button type="button" mat-flat-button color="accent" *ngIf="canConvertToRapat" (click)="openConvertToRapat()">
+            <mat-icon>event_available</mat-icon> Konversi ke Agenda Rapat
+          </button>
+        </div>
+      </div>
+
+      <!-- Indikator Agenda Rapat hasil Konversi 1-Klik dari Surat Undangan ini -->
+      <div class="disposisi-ref-box" *ngIf="d.agenda_rapat && d.agenda_rapat.length > 0">
+        <mat-icon>groups</mat-icon>
+        <div style="flex: 1;">
+          <strong>Agenda Rapat Terhubung ({{ d.agenda_rapat.length }}):</strong>
+          <div *ngFor="let rp of d.agenda_rapat" style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:4px;flex-wrap:wrap;">
+            <span>
+              <strong>{{ rp.judul_rapat }}</strong> &bull; {{ rp.tanggal_rapat | date:'dd MMM yyyy' }} ({{ rp.waktu_mulai }} WIB)
+              &mdash; <em>{{ rp.notulensi_status === 'FINAL_TERVERIFIKASI' ? 'Notulensi Terverifikasi QR' : rp.status }}</em>
+            </span>
+            <a mat-stroked-button color="primary" [routerLink]="['/dashboard/rapat']" [queryParams]="{ rapat_id: rp.rapat_id }" (click)="onClose()">
+              <mat-icon>open_in_new</mat-icon> Buka Rapat
+            </a>
+          </div>
         </div>
       </div>
 
@@ -346,3 +366,11 @@
     </div>
   </div>
 </div>
+
+<!-- Modal Konversi 1-Klik Surat Undangan ke Agenda Rapat (Integrasi 3-Arah Opsi 4) -->
+<app-rapat-form-modal
+  [isOpen]="showConvertRapatModal"
+  [prefillContext]="convertRapatContext"
+  (closed)="showConvertRapatModal = false; convertRapatContext = null"
+  (saved)="onConvertedToRapat($event)">
+</app-rapat-form-modal>

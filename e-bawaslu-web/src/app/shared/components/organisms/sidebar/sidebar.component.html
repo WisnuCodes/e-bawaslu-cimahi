@@ -61,6 +61,14 @@
               </span>
             </span>
           </a>
+          <a mat-list-item routerLink="/dashboard/rapat" routerLinkActive="active-link" *ngIf="authService.canAccessRapat">
+            <span class="nav-item-content nav-item-with-badge">
+              <span>Agenda Rapat &amp; Notulensi</span>
+              <span class="nav-unread-badge" *ngIf="rapatService.badgeCount() > 0">
+                {{ rapatService.badgeCount() > 99 ? '99+' : rapatService.badgeCount() }}
+              </span>
+            </span>
+          </a>
         </mat-nav-list>
       </mat-expansion-panel>
 

@@ -17,6 +17,8 @@ import {
   SuratKeluarDraftItem,
   SuratKeluarService
 } from '../../../../../../core/services/surat-keluar/surat-keluar.service';
+import { AgendaRapatItem, RapatPrefillContext } from '../../../../../../core/services/rapat/rapat.service';
+import { RapatFormModalComponent } from '../../../rapat-dashboard/components/rapat-form-modal/rapat-form-modal.component';
 
 @Component({
   selector: 'app-surat-keluar-detail-modal',
@@ -30,7 +32,8 @@ import {
     MatFormFieldModule,
     MatInputModule,
     MatSelectModule,
-    MatProgressSpinnerModule
+    MatProgressSpinnerModule,
+    RapatFormModalComponent
   ],
   templateUrl: './surat-keluar-detail-modal.component.html',
   styleUrl: './surat-keluar-detail-modal.component.css'
@@ -68,6 +71,10 @@ export class SuratKeluarDetailModalComponent implements OnChanges, OnDestroy {
   isLoadingPublishPreview = false;
   isExecutingAction = false;
   isDownloadingSigned = false;
+
+  // State konversi 1-klik Surat Undangan Terbit -> Agenda Rapat (Integrasi 3-Arah Opsi 4)
+  showConvertRapatModal = false;
+  convertRapatContext: RapatPrefillContext | null = null;
 
   ngOnChanges(changes: SimpleChanges): void {
     if ((changes['isOpen'] || changes['draftId'] || changes['reloadTrigger']) && this.isOpen && this.draftId) {
@@ -339,6 +346,43 @@ export class SuratKeluarDetailModalComponent implements OnChanges, OnDestroy {
   openPublicVerifyPage(token: string | null | undefined): void {
     if (!token) return;
     window.open(`/verify-doc/${encodeURIComponent(token)}`, '_blank', 'noopener');
+  }
+
+  // Konversi 1-klik khusus Surat Undangan berstatus TERBIT_TERVERIFIKASI menjadi Agenda Rapat (Opsi 4)
+  get canConvertToRapat(): boolean {
+    return !!this.draft
+      && this.draft.jenis_naskah === 'SURAT_UNDANGAN'
+      && this.draft.status === 'TERBIT_TERVERIFIKASI'
+      && this.authService.canCreateRapat;
+  }
+
+  openConvertToRapat(): void {
+    if (!this.draft) return;
+    const d = this.draft;
+    const meta = d.meta_surat || {};
+    this.convertRapatContext = {
+      source: 'SURAT_UNDANGAN',
+      surat_undangan_id: d.draft_id,
+      judul_rapat: meta.acara || d.perihal,
+      nomor_undangan: d.nomor_surat_resmi || null,
+      kategori_rapat: 'KOORDINASI_INTERNAL',
+      sifat: d.sifat,
+      tanggal_rapat: meta.hari_tanggal || new Date().toISOString().split('T')[0],
+      waktu_mulai: meta.waktu_mulai || '09:00',
+      waktu_selesai: meta.waktu_selesai || '12:00',
+      lokasi: meta.tempat || 'Ruang Rapat Pleno Lt. 2 Kantor Bawaslu Kota Cimahi',
+      agenda_pembahasan: meta.acara ? `${meta.acara}\n\n${d.isi_surat}` : d.isi_surat,
+      source_label: `${d.nomor_surat_resmi || '[Surat Undangan]'} — ${d.perihal}`
+    };
+    this.showConvertRapatModal = true;
+  }
+
+  onConvertedToRapat(_rapat: AgendaRapatItem): void {
+    this.showConvertRapatModal = false;
+    this.convertRapatContext = null;
+    if (this.draft) {
+      this.loadDetail(this.draft.draft_id);
+    }
   }
 
   copyVerifyLink(token: string | null | undefined): void {

@@ -23,6 +23,8 @@ import {
   DisposisiBalasanContext,
   SuratKeluarFormModalComponent
 } from '../surat-keluar-dashboard/components/surat-keluar-form-modal/surat-keluar-form-modal.component';
+import { RapatPrefillContext } from '../../../../core/services/rapat/rapat.service';
+import { RapatFormModalComponent } from '../rapat-dashboard/components/rapat-form-modal/rapat-form-modal.component';
 
 @Component({
   selector: 'app-disposisi-dashboard',
@@ -41,7 +43,8 @@ import {
     MatTooltipModule,
     DisposisiModalComponent,
     DisposisiTimelineComponent,
-    SuratKeluarFormModalComponent
+    SuratKeluarFormModalComponent,
+    RapatFormModalComponent
   ],
   templateUrl: './disposisi-dashboard.component.html',
   styleUrl: './disposisi-dashboard.component.css'
@@ -87,6 +90,10 @@ export class DisposisiDashboardComponent implements OnInit {
   // State modal Buat Surat Balasan / Tindak Lanjut (Integrasi 2-Arah Opsi 1)
   showBalasanModal = false;
   balasanContext: DisposisiBalasanContext | null = null;
+
+  // State modal Jadwalkan Rapat Tindak Lanjut (Integrasi 3-Arah Opsi 4)
+  showRapatModal = false;
+  rapatPrefillContext: RapatPrefillContext | null = null;
 
   // State pembatalan disposisi (CANCELLED)
   showCancelForm = false;
@@ -264,6 +271,42 @@ export class DisposisiDashboardComponent implements OnInit {
   onBalasanSaved(): void {
     this.showBalasanModal = false;
     this.balasanContext = null;
+    this.loadDisposisi();
+    if (this.selectedDisposisi) {
+      this.openDetail(this.selectedDisposisi);
+    }
+  }
+
+  // Hak menjadwalkan rapat tindak lanjut dari disposisi aktif (Integrasi 3-Arah Opsi 4)
+  canScheduleRapat(d: DisposisiItem | null): boolean {
+    if (!d) return false;
+    if (d.status === 'CANCELLED') return false;
+    return this.authService.canCreateRapat;
+  }
+
+  hasVerifiedNotulensi(d: DisposisiItem | null): boolean {
+    if (!d?.agenda_rapat) return false;
+    return d.agenda_rapat.some(r => r.notulensi_status === 'FINAL_TERVERIFIKASI');
+  }
+
+  openJadwalkanRapat(d: DisposisiItem): void {
+    const mappedSifat = d.sifat === 'SANGAT_SEGERA' ? 'SEGERA' : d.sifat;
+    this.rapatPrefillContext = {
+      source: 'DISPOSISI',
+      disposisi_id: d.id,
+      judul_rapat: `Rapat Tindak Lanjut: ${d.arsip?.perihal || 'Disposisi Surat Masuk'}`,
+      nomor_undangan: d.arsip?.no_surat || null,
+      kategori_rapat: 'KOORDINASI_INTERNAL',
+      sifat: mappedSifat as any,
+      agenda_pembahasan: `Pembahasan & tindak lanjut disposisi surat ${d.arsip?.no_surat || '-'}.\nInstruksi Pimpinan: ${d.instruksi}`,
+      source_label: `Surat Masuk ${d.arsip?.no_surat || '-'} — ${d.arsip?.perihal || ''}`
+    };
+    this.showRapatModal = true;
+  }
+
+  onRapatSaved(): void {
+    this.showRapatModal = false;
+    this.rapatPrefillContext = null;
     this.loadDisposisi();
     if (this.selectedDisposisi) {
       this.openDetail(this.selectedDisposisi);

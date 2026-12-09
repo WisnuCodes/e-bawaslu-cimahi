@@ -20,6 +20,10 @@ import {
   SuratKeluarService,
   SuratKeluarSummary
 } from '../../../../core/services/surat-keluar/surat-keluar.service';
+import {
+  RapatService,
+  RapatSummary
+} from '../../../../core/services/rapat/rapat.service';
 
 interface PresensiItem {
   presensi_id?: string;
@@ -53,6 +57,7 @@ export class DashboardHomeComponent implements OnInit {
   public authService = inject(AuthService);
   public disposisiService = inject(DisposisiService);
   public suratKeluarService = inject(SuratKeluarService);
+  public rapatService = inject(RapatService);
   private masterDataService = inject(MasterDataService);
 
   today: Date = new Date();
@@ -88,6 +93,18 @@ export class DashboardHomeComponent implements OnInit {
     sedang_diproses_saya: 0,
     menunggu_paraf_saya: 0,
     terbit_count: 0,
+    total_visible: 0,
+    badge_count: 0
+  };
+
+  // Ringkasan Agenda Rapat, E-Notulensi QR, & Action Items untuk widget Dashboard Utama (Opsi 4)
+  rapatSummary: RapatSummary = {
+    mendatang_count: 0,
+    berlangsung_count: 0,
+    selesai_count: 0,
+    butuh_notulensi_count: 0,
+    notulensi_terverifikasi_count: 0,
+    action_items_aktif_saya: 0,
     total_visible: 0,
     badge_count: 0
   };
@@ -136,6 +153,18 @@ export class DashboardHomeComponent implements OnInit {
         next: (res) => {
           if (res?.data) {
             this.suratKeluarSummary = res.data;
+          }
+        },
+        error: () => {}
+      });
+    }
+
+    // 1d. Ringkasan Agenda Rapat, E-Notulensi QR, & Action Items Aktif (Opsi 4)
+    if (this.authService.canAccessRapat) {
+      this.rapatService.getSummary().subscribe({
+        next: (res) => {
+          if (res?.data) {
+            this.rapatSummary = res.data;
           }
         },
         error: () => {}

@@ -170,6 +170,10 @@
               <mat-icon>mark_email_read</mat-icon>
               {{ getPublishedBalasanList(item).length > 0 ? 'Surat Balasan Terbit' : (item.surat_balasan.length + ' Draft Balasan') }}
             </span>
+            <span class="balasan-chip" *ngIf="item.agenda_rapat && item.agenda_rapat.length > 0">
+              <mat-icon>{{ hasVerifiedNotulensi(item) ? 'verified' : 'groups' }}</mat-icon>
+              {{ hasVerifiedNotulensi(item) ? 'Notulensi Rapat QR' : (item.agenda_rapat.length + ' Agenda Rapat') }}
+            </span>
           </div>
 
           <div class="item-surat">
@@ -317,6 +321,32 @@
         </div>
       </div>
 
+      <!-- Kartu Agenda Rapat & Notulensi Terhubung (Integrasi 3-Arah Opsi 4) -->
+      <div class="detail-box balasan-box" *ngIf="d.agenda_rapat && d.agenda_rapat.length > 0">
+        <h4><mat-icon>groups</mat-icon> Agenda Rapat &amp; Notulensi Terhubung ({{ d.agenda_rapat.length }})</h4>
+        <div class="balasan-list">
+          <div class="balasan-row" *ngFor="let rp of d.agenda_rapat">
+            <div class="balasan-info">
+              <div class="balasan-head">
+                <strong class="balasan-no">{{ rp.tanggal_rapat | date:'dd MMM yyyy' }} ({{ rp.waktu_mulai }} WIB)</strong>
+                <span class="balasan-status-pill" [class.is-terbit]="rp.notulensi_status === 'FINAL_TERVERIFIKASI'">
+                  {{ rp.notulensi_status === 'FINAL_TERVERIFIKASI' ? 'Notulensi Terverifikasi QR' : rp.status }}
+                </span>
+              </div>
+              <div class="balasan-perihal">{{ rp.judul_rapat }}</div>
+            </div>
+            <div class="balasan-row-actions">
+              <a mat-stroked-button color="primary" [routerLink]="['/dashboard/rapat']" [queryParams]="{ rapat_id: rp.rapat_id }" (click)="closeDetail()">
+                <mat-icon>open_in_new</mat-icon> Buka Rapat
+              </a>
+              <button type="button" mat-stroked-button *ngIf="rp.qr_verification_token" (click)="openPublicVerifyQr(rp.qr_verification_token)">
+                <mat-icon>qr_code_2</mat-icon> Portal QR
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <!-- Hasil Tindak Lanjut (bila COMPLETED) -->
       <div class="detail-box completed-box" *ngIf="d.laporan_tindak_lanjut">
         <h4><mat-icon>task_alt</mat-icon> Laporan Tindak Lanjut</h4>
@@ -344,6 +374,10 @@
 
         <button type="button" mat-stroked-button color="primary" *ngIf="canCreateSuratBalasan(d)" (click)="openBuatSuratBalasan(d)">
           <mat-icon>edit_document</mat-icon> Buat Surat Balasan / Tindak Lanjut
+        </button>
+
+        <button type="button" mat-stroked-button color="primary" *ngIf="canScheduleRapat(d)" (click)="openJadwalkanRapat(d)">
+          <mat-icon>event_available</mat-icon> Jadwalkan Rapat
         </button>
 
         <button type="button" mat-stroked-button color="accent" *ngIf="canForwardItem(d)" (click)="openForward(d)">
@@ -463,3 +497,11 @@
   (closed)="showBalasanModal = false; balasanContext = null"
   (saved)="onBalasanSaved()">
 </app-surat-keluar-form-modal>
+
+<!-- Modal Jadwalkan Rapat dari Disposisi (Integrasi 3-Arah Opsi 4) -->
+<app-rapat-form-modal
+  [isOpen]="showRapatModal"
+  [prefillContext]="rapatPrefillContext"
+  (closed)="showRapatModal = false; rapatPrefillContext = null"
+  (saved)="onRapatSaved()">
+</app-rapat-form-modal>

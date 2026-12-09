@@ -55,6 +55,16 @@ export interface DisposisiSuratBalasanItem {
   created_at: string | null;
 }
 
+export interface DisposisiAgendaRapatItem {
+  rapat_id: string;
+  judul_rapat: string;
+  tanggal_rapat: string | null;
+  waktu_mulai: string;
+  status: string;
+  notulensi_status: string | null;
+  qr_verification_token: string | null;
+}
+
 export interface DisposisiItem {
   id: string;
   arsip_id: string;
@@ -102,6 +112,7 @@ export interface DisposisiItem {
   } | null;
   riwayat?: RiwayatDisposisiItem[];
   surat_balasan?: DisposisiSuratBalasanItem[];
+  agenda_rapat?: DisposisiAgendaRapatItem[];
 }
 
 export interface DisposisiInboxSummary {

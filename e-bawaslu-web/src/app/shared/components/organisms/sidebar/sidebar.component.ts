@@ -4,6 +4,7 @@ import { RouterModule, Router } from '@angular/router';
 import { AuthService } from '../../../../core/services/auth.service';
 import { DisposisiService } from '../../../../core/services/disposisi/disposisi.service';
 import { SuratKeluarService } from '../../../../core/services/surat-keluar/surat-keluar.service';
+import { RapatService } from '../../../../core/services/rapat/rapat.service';
 
 import { MatIconModule } from '@angular/material/icon';
 import { MatListModule } from '@angular/material/list';
@@ -24,6 +25,7 @@ export class SidebarComponent implements OnInit {
   public authService = inject(AuthService);
   public disposisiService = inject(DisposisiService);
   public suratKeluarService = inject(SuratKeluarService);
+  public rapatService = inject(RapatService);
   private router = inject(Router);
 
   ngOnInit(): void {
@@ -34,6 +36,10 @@ export class SidebarComponent implements OnInit {
     // Ambil jumlah badge antrean paraf / revisi E-Surat Keluar saat sidebar dimuat
     if (this.authService.canAccessSuratKeluar) {
       setTimeout(() => this.suratKeluarService.refreshSummary(), 350);
+    }
+    // Ambil jumlah badge rapat aktif (mendatang & berlangsung) saat sidebar dimuat
+    if (this.authService.canAccessRapat) {
+      setTimeout(() => this.rapatService.refreshSummary(), 400);
     }
   }
 
@@ -83,9 +89,10 @@ export class SidebarComponent implements OnInit {
   }
 
   onLogout() {
-    // Reset badge unread disposisi & antrean paraf agar tidak terbawa pada sesi pengguna berikutnya
+    // Reset badge unread disposisi, antrean paraf, & rapat agar tidak terbawa pada sesi pengguna berikutnya
     this.disposisiService.resetUnreadCount();
     this.suratKeluarService.resetSummary();
+    this.rapatService.resetSummary();
     this.authService.logout().subscribe({
       next: () => this.router.navigate(['/auth/login']),
       error: () => {
