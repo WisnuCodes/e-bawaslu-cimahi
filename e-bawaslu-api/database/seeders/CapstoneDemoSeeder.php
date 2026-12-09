@@ -12,6 +12,7 @@ use App\Models\RiwayatDisposisi;
 use App\Models\RiwayatParafSurat;
 use App\Models\SuratKeluarDraft;
 use App\Models\User;
+use App\Services\NaskahDinasPdfService;
 use App\Services\WatermarkService;
 use Carbon\Carbon;
 use Illuminate\Database\Seeder;
@@ -566,18 +567,48 @@ class CapstoneDemoSeeder extends Seeder
             $publishedAt = $now->copy()->subDay();
             $qrToken = self::DEMO_SURAT_KELUAR_QR_TOKEN;
 
-            // Buat berkas PDF sumber dan lakukan stamping QR-Code Kriptografis SHA-256 secara nyata
+            // Buat berkas PDF sumber berkop dinas resmi (DomPDF) lalu bubuhi segel QR-Code Kriptografis SHA-256
             $rawRelPath = 'arsip/surat-keluar/demo_001_PM_00_02_raw.pdf';
             $signedRelPath = 'arsip/signed/demo_001_PM_00_02_signed.pdf';
             $perihalBalasan = 'Penyampaian Laporan Kehadiran dan Rekapitulasi Sinkronisasi Data Pengawasan Kota Cimahi';
 
-            Storage::disk('public')->put(
-                $rawRelPath,
-                $this->generateRealPdfBinary(
-                    'SURAT BALASAN RESMI — ' . $demoNomorResmi,
-                    "Perihal: {$perihalBalasan}\nKepada Yth: Bawaslu Provinsi Jawa Barat\nRujukan Surat: {$sm1->no_surat}\n\nMenindaklanjuti surat Bawaslu Provinsi Jawa Barat nomor {$sm1->no_surat}, bersama ini kami sampaikan bahwa Bawaslu Kota Cimahi telah menghadiri rapat koordinasi dan menyelesaikan sinkronisasi data pengawasan pemilu tingkat Kota Cimahi."
-                )
-            );
+            $draftPublished = SuratKeluarDraft::create([
+                'draft_id' => (string) Str::uuid(),
+                'disposisi_id' => $dispTerkait?->id,
+                'klasifikasi_id' => $klPm->id,
+                'divisi_id' => $stafDatin->divisi_id,
+                'pembuat_id' => $stafDatin->user_id,
+                'jenis_naskah' => SuratKeluarDraft::JENIS_SURAT_BALASAN,
+                'sifat' => SuratKeluarDraft::SIFAT_PENTING,
+                'tujuan_penerima' => 'Ketua Bawaslu Provinsi Jawa Barat',
+                'alamat_tujuan' => 'Jl. Turangga No. 25, Lengkong, Kota Bandung, Jawa Barat',
+                'perihal' => $perihalBalasan,
+                'lampiran' => '1 (satu) berkas notulensi & rekapitulasi data',
+                'tanggal_surat' => $publishedAt->toDateString(),
+                'isi_surat' => "Menindaklanjuti surat Bawaslu Provinsi Jawa Barat nomor {$sm1->no_surat} perihal {$sm1->perihal}, dengan hormat kami sampaikan bahwa jajaran Bawaslu Kota Cimahi telah mengikuti rapat koordinasi dimaksud dan menyelesaikan sinkronisasi rekapitulasi data pengawasan tingkat Kota Cimahi.\n\nBersama surat ini kami lampirkan laporan ringkas dan berita acara sinkronisasi data dimaksud sebagai bahan evaluasi tingkat provinsi. Demikian disampaikan, atas perhatiannya diucapkan terima kasih.",
+                'tembusan' => "1. Koordinator Divisi Data dan Informasi Bawaslu Provinsi Jawa Barat\n2. Arsip Bawaslu Kota Cimahi",
+                'meta_surat' => [
+                    'nomor_surat_rujukan' => $sm1->no_surat,
+                    'tanggal_surat_rujukan' => $sm1->tgl_surat,
+                ],
+                'status' => SuratKeluarDraft::STATUS_TERBIT_TERVERIFIKASI,
+                'versi_revisi' => 1,
+                'current_reviewer_id' => null,
+                'nomor_surat_resmi' => $demoNomorResmi,
+                'published_at' => $publishedAt,
+                'created_at' => $tPubBase,
+                'updated_at' => $publishedAt,
+            ]);
+
+            $this->insertRiwayatParaf($draftPublished->draft_id, $stafDatin->user_id, RiwayatParafSurat::AKSI_BUAT_DRAFT, null, SuratKeluarDraft::STATUS_DRAFT, 1, 'Draft surat balasan dibuat berdasarkan disposisi surat ' . $sm1->no_surat . '.', $tPubBase);
+            $this->insertRiwayatParaf($draftPublished->draft_id, $stafDatin->user_id, RiwayatParafSurat::AKSI_AJUKAN_PARAF, SuratKeluarDraft::STATUS_DRAFT, SuratKeluarDraft::STATUS_MENUNGGU_PARAF_KADIV, 1, 'Diajukan untuk paraf Kordiv PP Datin.', $tPubBase->copy()->addHour());
+            $this->insertRiwayatParaf($draftPublished->draft_id, $kordivDatin->user_id, RiwayatParafSurat::AKSI_PARAF_KADIV, SuratKeluarDraft::STATUS_MENUNGGU_PARAF_KADIV, SuratKeluarDraft::STATUS_MENUNGGU_PARAF_KOORSEK, 1, 'Paraf Kordiv PP Datin — isi teknis dan data sinkronisasi sudah sesuai.', $tPubBase->copy()->addHours(4));
+            $this->insertRiwayatParaf($draftPublished->draft_id, $koorsek->user_id, RiwayatParafSurat::AKSI_PARAF_KOORSEK, SuratKeluarDraft::STATUS_MENUNGGU_PARAF_KOORSEK, SuratKeluarDraft::STATUS_MENUNGGU_PERSETUJUAN_KETUA, 1, 'Paraf Koordinator Sekretariat — format tata naskah dinas Perbawaslu 11/2020 sudah lengkap.', $tPubBase->copy()->addHours(8));
+            $this->insertRiwayatParaf($draftPublished->draft_id, $ketua->user_id, RiwayatParafSurat::AKSI_SETUJUI_TERBITKAN, SuratKeluarDraft::STATUS_MENUNGGU_PERSETUJUAN_KETUA, SuratKeluarDraft::STATUS_TERBIT_TERVERIFIKASI, 1, "Disetujui & diterbitkan resmi dengan nomor {$demoNomorResmi} dan segel QR-Code SHA-256.", $publishedAt);
+
+            $draftPublished->load(['klasifikasi', 'divisi', 'pembuat', 'riwayatParaf.actor']);
+            $officialRawPdf = app(NaskahDinasPdfService::class)->renderOfficialPdf($draftPublished, $demoNomorResmi, $ketua, $publishedAt);
+            Storage::disk('public')->put($rawRelPath, $officialRawPdf);
 
             $arsipBalasan = Arsip::where('no_surat', $demoNomorResmi)->first();
             if (!$arsipBalasan) {
@@ -622,6 +653,7 @@ class CapstoneDemoSeeder extends Seeder
             Storage::disk('public')->put($signedRelPath, $stampResult['pdf_binary']);
 
             $arsipBalasan->update([
+                'file_path' => $rawRelPath,
                 'document_hash' => $stampResult['document_hash'],
                 'qr_verification_token' => $qrToken,
                 'signed_at' => $publishedAt,
@@ -654,41 +686,10 @@ class CapstoneDemoSeeder extends Seeder
                 ]
             );
 
-            $draftPublished = SuratKeluarDraft::create([
-                'draft_id' => (string) Str::uuid(),
-                'disposisi_id' => $dispTerkait?->id,
-                'klasifikasi_id' => $klPm->id,
-                'divisi_id' => $stafDatin->divisi_id,
-                'pembuat_id' => $stafDatin->user_id,
-                'jenis_naskah' => SuratKeluarDraft::JENIS_SURAT_BALASAN,
-                'sifat' => SuratKeluarDraft::SIFAT_PENTING,
-                'tujuan_penerima' => 'Ketua Bawaslu Provinsi Jawa Barat',
-                'alamat_tujuan' => 'Jl. Turangga No. 25, Lengkong, Kota Bandung, Jawa Barat',
-                'perihal' => $perihalBalasan,
-                'lampiran' => '1 (satu) berkas notulensi & rekapitulasi data',
-                'tanggal_surat' => $publishedAt->toDateString(),
-                'isi_surat' => "Menindaklanjuti surat Bawaslu Provinsi Jawa Barat nomor {$sm1->no_surat} perihal {$sm1->perihal}, dengan hormat kami sampaikan bahwa jajaran Bawaslu Kota Cimahi telah mengikuti rapat koordinasi dimaksud dan menyelesaikan sinkronisasi rekapitulasi data pengawasan tingkat Kota Cimahi.\n\nBersama surat ini kami lampirkan laporan ringkas dan berita acara sinkronisasi data dimaksud sebagai bahan evaluasi tingkat provinsi. Demikian disampaikan, atas perhatiannya diucapkan terima kasih.",
-                'tembusan' => "1. Koordinator Divisi Data dan Informasi Bawaslu Provinsi Jawa Barat\n2. Arsip Bawaslu Kota Cimahi",
-                'meta_surat' => [
-                    'nomor_surat_rujukan' => $sm1->no_surat,
-                    'tanggal_surat_rujukan' => $sm1->tgl_surat,
-                ],
-                'status' => SuratKeluarDraft::STATUS_TERBIT_TERVERIFIKASI,
-                'versi_revisi' => 1,
-                'current_reviewer_id' => null,
-                'nomor_surat_resmi' => $demoNomorResmi,
+            $draftPublished->update([
                 'arsip_id' => $arsipBalasan->id,
                 'signed_file_path' => $signedRelPath,
-                'published_at' => $publishedAt,
-                'created_at' => $tPubBase,
-                'updated_at' => $publishedAt,
             ]);
-
-            $this->insertRiwayatParaf($draftPublished->draft_id, $stafDatin->user_id, RiwayatParafSurat::AKSI_BUAT_DRAFT, null, SuratKeluarDraft::STATUS_DRAFT, 1, 'Draft surat balasan dibuat berdasarkan disposisi surat ' . $sm1->no_surat . '.', $tPubBase);
-            $this->insertRiwayatParaf($draftPublished->draft_id, $stafDatin->user_id, RiwayatParafSurat::AKSI_AJUKAN_PARAF, SuratKeluarDraft::STATUS_DRAFT, SuratKeluarDraft::STATUS_MENUNGGU_PARAF_KADIV, 1, 'Diajukan untuk paraf Kordiv PP Datin.', $tPubBase->copy()->addHour());
-            $this->insertRiwayatParaf($draftPublished->draft_id, $kordivDatin->user_id, RiwayatParafSurat::AKSI_PARAF_KADIV, SuratKeluarDraft::STATUS_MENUNGGU_PARAF_KADIV, SuratKeluarDraft::STATUS_MENUNGGU_PARAF_KOORSEK, 1, 'Paraf Kordiv PP Datin — isi teknis dan data sinkronisasi sudah sesuai.', $tPubBase->copy()->addHours(4));
-            $this->insertRiwayatParaf($draftPublished->draft_id, $koorsek->user_id, RiwayatParafSurat::AKSI_PARAF_KOORSEK, SuratKeluarDraft::STATUS_MENUNGGU_PARAF_KOORSEK, SuratKeluarDraft::STATUS_MENUNGGU_PERSETUJUAN_KETUA, 1, 'Paraf Koordinator Sekretariat — format tata naskah dinas Perbawaslu 11/2020 sudah lengkap.', $tPubBase->copy()->addHours(8));
-            $this->insertRiwayatParaf($draftPublished->draft_id, $ketua->user_id, RiwayatParafSurat::AKSI_SETUJUI_TERBITKAN, SuratKeluarDraft::STATUS_MENUNGGU_PERSETUJUAN_KETUA, SuratKeluarDraft::STATUS_TERBIT_TERVERIFIKASI, 1, "Disetujui & diterbitkan resmi dengan nomor {$demoNomorResmi} dan segel QR-Code SHA-256.", $publishedAt);
 
             // Sinkronkan counter penomoran tahun 2026 agar surat dinas berikutnya mulai dari 002
             $counter = NomorSuratCounter::where('tahun', 2026)

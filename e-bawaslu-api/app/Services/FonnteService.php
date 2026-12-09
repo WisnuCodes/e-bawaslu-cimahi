@@ -247,6 +247,70 @@ class FonnteService
     }
 
     /**
+     * Kirim notifikasi alur E-Drafting & Paraf Berjenjang Surat Keluar via WhatsApp secara non-blocking.
+     * Menjaga kerahasiaan konten apabila sifat surat adalah RAHASIA.
+     *
+     * @param string $target Nomor WhatsApp penerima notifikasi (reviewer atau pembuat)
+     * @param array<string, mixed> $payload Metadata draft, status paraf, dan catatan
+     * @return array<string, mixed>
+     */
+    public function sendParafSuratAlert(string $target, array $payload): array
+    {
+        $eventType = strtoupper((string) ($payload['event_type'] ?? 'PENGAJUAN_PARAF'));
+        $sifat = strtoupper((string) ($payload['sifat'] ?? 'BIASA'));
+        $isRahasia = $sifat === 'RAHASIA';
+
+        $header = match ($eventType) {
+            'PERLU_REVISI' => 'DRAFT SURAT KELUAR DIKEMBALIKAN UNTUK REVISI',
+            'TERBIT_TERVERIFIKASI' => 'SURAT KELUAR RESMI TERBIT & TERVERIFIKASI QR',
+            'PARAF_DITERUSKAN' => 'ANTREAN PARAF / PERSETUJUAN SURAT KELUAR',
+            default => 'PENGAJUAN PARAF DRAFT SURAT KELUAR BARU',
+        };
+
+        $jenis = (string) ($payload['jenis_naskah'] ?? 'Surat Keluar');
+        $kode = (string) ($payload['kode_klasifikasi'] ?? '-');
+        $perihal = $isRahasia
+            ? '[RAHASIA — Silakan login ke Bawaslu e-Office untuk melihat detail perihal]'
+            : (string) ($payload['perihal'] ?? '-');
+        $actorNama = (string) ($payload['actor_nama'] ?? '-');
+        $actorRole = (string) ($payload['actor_role'] ?? '-');
+        $status = str_replace('_', ' ', (string) ($payload['status'] ?? '-'));
+        $versi = (int) ($payload['versi_revisi'] ?? 1);
+        $nomorResmi = (string) ($payload['nomor_surat_resmi'] ?? '');
+        $catatan = $isRahasia
+            ? '[RAHASIA — Catatan dapat dilihat langsung di sistem setelah login]'
+            : (string) ($payload['catatan'] ?? '-');
+        $appUrl = (string) ($payload['app_url'] ?? rtrim((string) config('app.frontend_url', 'http://localhost:4200'), '/') . '/dashboard/surat-keluar');
+
+        $nomorLine = $nomorResmi !== '' ? "• *Nomor Surat Resmi:* *{$nomorResmi}*\n" : '';
+
+        $message = "*{$header}*\n"
+            . "BAWASLU KOTA CIMAHI — e-Office\n"
+            . "----------------------------------------\n"
+            . $nomorLine
+            . "• *Jenis Naskah:* {$jenis} (Kode: {$kode})\n"
+            . "• *Perihal:* {$perihal}\n"
+            . "• *Sifat:* *{$sifat}* | *Versi:* v{$versi}\n"
+            . "• *Diproses Oleh:* {$actorNama} ({$actorRole})\n"
+            . "• *Status Saat Ini:* {$status}\n"
+            . "• *Catatan:* {$catatan}\n"
+            . "----------------------------------------\n"
+            . "Buka Modul E-Surat Keluar & Paraf:\n{$appUrl}\n\n"
+            . "_Notifikasi otomatis Sistem Bawaslu e-Office Kota Cimahi_";
+
+        try {
+            return $this->sendMessage($target, $message);
+        } catch (\Throwable $e) {
+            Log::warning('Gagal mengirim notifikasi WhatsApp E-Surat Keluar (non-blocking): ' . $e->getMessage());
+
+            return [
+                'success' => false,
+                'message' => 'Gagal mengirim notifikasi WhatsApp: ' . $e->getMessage(),
+            ];
+        }
+    }
+
+    /**
      * Cek apakah service Fonnte sudah dikonfigurasi dengan benar
      *
      * @return bool
