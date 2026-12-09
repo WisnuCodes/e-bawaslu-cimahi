@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\AgendaRapat;
 use App\Models\Arsip;
 use App\Models\AuditLog;
 use App\Models\DisposisiSurat;
@@ -346,6 +347,9 @@ class DisposisiService
         if (Schema::hasTable('surat_keluar_draft')) {
             $withRelations[] = 'suratKeluarDrafts.arsip';
         }
+        if (Schema::hasTable('agenda_rapat')) {
+            $withRelations[] = 'agendaRapats.notulensi.arsip';
+        }
 
         $query = DisposisiSurat::with($withRelations)->withCount('children');
 
@@ -471,6 +475,9 @@ class DisposisiService
         if (Schema::hasTable('surat_keluar_draft')) {
             $detailRelations[] = 'suratKeluarDrafts.arsip';
         }
+        if (Schema::hasTable('agenda_rapat')) {
+            $detailRelations[] = 'agendaRapats.notulensi.arsip';
+        }
 
         $disposisi = DisposisiSurat::with($detailRelations)->findOrFail($disposisiId);
 
@@ -544,6 +551,9 @@ class DisposisiService
         ];
         if (Schema::hasTable('surat_keluar_draft')) {
             $refreshRelations[] = 'suratKeluarDrafts.arsip';
+        }
+        if (Schema::hasTable('agenda_rapat')) {
+            $refreshRelations[] = 'agendaRapats.notulensi.arsip';
         }
 
         $disposisi->refresh()->load($refreshRelations);
@@ -662,6 +672,9 @@ class DisposisiService
         ];
         if (Schema::hasTable('surat_keluar_draft')) {
             $refreshRelations[] = 'suratKeluarDrafts.arsip';
+        }
+        if (Schema::hasTable('agenda_rapat')) {
+            $refreshRelations[] = 'agendaRapats.notulensi.arsip';
         }
 
         $disposisi->refresh()->load($refreshRelations);
@@ -961,6 +974,17 @@ class DisposisiService
                     'qr_verification_token' => $sk->arsip?->qr_verification_token,
                     'published_at' => $sk->published_at?->toIso8601String(),
                     'created_at' => $sk->created_at?->toIso8601String(),
+                ])->values()->all()
+                : [],
+            'agenda_rapat' => $d->relationLoaded('agendaRapats')
+                ? $d->agendaRapats->map(fn (AgendaRapat $r) => [
+                    'rapat_id' => $r->rapat_id,
+                    'judul_rapat' => $r->judul_rapat,
+                    'tanggal_rapat' => $r->tanggal_rapat?->toDateString(),
+                    'waktu_mulai' => $r->waktu_mulai,
+                    'status' => $r->status,
+                    'notulensi_status' => $r->notulensi?->status,
+                    'qr_verification_token' => $r->notulensi?->arsip?->qr_verification_token,
                 ])->values()->all()
                 : [],
         ];

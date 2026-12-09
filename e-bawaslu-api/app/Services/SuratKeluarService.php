@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\AgendaRapat;
 use App\Models\Arsip;
 use App\Models\AuditLog;
 use App\Models\DisposisiSurat;
@@ -342,7 +343,7 @@ class SuratKeluarService
 
         $tab = strtolower(trim((string) ($filters['tab'] ?? 'all')));
 
-        $query = SuratKeluarDraft::with([
+        $listRelations = [
             'klasifikasi',
             'divisi',
             'pembuat.divisi',
@@ -350,7 +351,11 @@ class SuratKeluarService
             'disposisi.arsip',
             'arsip.signedBy',
             'riwayatParaf.actor',
-        ]);
+        ];
+        if (Schema::hasTable('agenda_rapat')) {
+            $listRelations[] = 'agendaRapats.notulensi.arsip';
+        }
+        $query = SuratKeluarDraft::with($listRelations);
 
         $this->applyVisibilityScope($query, $user);
 
@@ -410,7 +415,7 @@ class SuratKeluarService
      */
     public function getDetail(User $user, string $draftId): array
     {
-        $draft = SuratKeluarDraft::with([
+        $detailRelations = [
             'klasifikasi',
             'divisi',
             'pembuat.divisi',
@@ -420,7 +425,11 @@ class SuratKeluarService
             'disposisi.penerima',
             'arsip.signedBy',
             'riwayatParaf.actor.divisi',
-        ])->findOrFail($draftId);
+        ];
+        if (Schema::hasTable('agenda_rapat')) {
+            $detailRelations[] = 'agendaRapats.notulensi.arsip';
+        }
+        $draft = SuratKeluarDraft::with($detailRelations)->findOrFail($draftId);
 
         if (!$this->canViewDraft($user, $draft)) {
             throw new AccessDeniedHttpException(
@@ -1556,6 +1565,17 @@ class SuratKeluarService
                 'is_locked' => (bool) $draft->arsip->is_locked,
             ] : null,
             'stepper' => $stepper,
+            'agenda_rapat' => $draft->relationLoaded('agendaRapats')
+                ? $draft->agendaRapats->map(fn (AgendaRapat $r) => [
+                    'rapat_id' => $r->rapat_id,
+                    'judul_rapat' => $r->judul_rapat,
+                    'tanggal_rapat' => $r->tanggal_rapat?->toDateString(),
+                    'waktu_mulai' => $r->waktu_mulai,
+                    'status' => $r->status,
+                    'notulensi_status' => $r->notulensi?->status,
+                    'qr_verification_token' => $r->notulensi?->arsip?->qr_verification_token,
+                ])->values()->all()
+                : [],
             'permissions' => [
                 'can_edit' => $canEdit,
                 'can_ajukan' => $canAjukan,
