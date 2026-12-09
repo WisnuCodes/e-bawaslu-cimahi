@@ -90,47 +90,51 @@ Lihat [spec.md](./spec.md) untuk rincian Spesifikasi Kebutuhan Perangkat Lunak.
 
 ---
 
-## Modul Capstone Project: E-Disposisi Persuratan Berjenjang & Verifikasi Dokumen QR-Code Kriptografis (`SHA-256`)
+## Modul Capstone Project: Ekosistem Tata Naskah Dinas & Rapat Digital Terpadu (3 Modul Terintegrasi)
 
-Pengembangan lanjutan Capstone Project (Sprint 1, Sprint 2, & Sprint 3 Final) menambahkan modul persuratan dinas tanpa merusak modul Kerja Praktik eksisting:
+Pengembangan lanjutan Capstone Project menambahkan **3 Modul Terpadu** secara *non-destructive* di atas fondasi sistem Kerja Praktik eksisting (*Closed-Loop Correspondence & Meeting Suite*):
 
-### Fitur Utama
-1. **E-Disposisi Persuratan Berjenjang (Multi-Tier):**
-   - Pimpinan (Ketua Bawaslu / Koordinator Sekretariat / Super Admin) membuat instruksi disposisi awal atas dokumen **Surat Masuk** di E-Arsip; Kepala Divisi/Kasubag dapat meneruskan **Sub-Disposisi** berjenjang ke Staf pelaksana.
-   - Mendukung 5 klasifikasi sifat urgensi (`BIASA`, `PENTING`, `SEGERA`, `SANGAT_SEGERA`, `RAHASIA`), 5 status siklus hidup (`PENDING` → `READ` [auto-read] → `IN_PROGRESS` → `COMPLETED` [wajib laporan & file bukti PDF/JPG/PNG maks. 5 MB] / `CANCELLED` [wajib alasan, ditolak jika sudah selesai]), serta **proteksi ketat Anti-IDOR** untuk dokumen disposisi `RAHASIA`.
-   - Notifikasi WhatsApp otomatis melalui `FonnteService` secara **non-blocking** (kegagalan API pihak ketiga tidak pernah menggagalkan transaksi database).
-   - **Widget Ringkasan E-Disposisi** di Dashboard utama, **badge unread** sinkron pada Sidebar, **Timeline Audit Trail Stepper** (`riwayat_disposisi` append-only), dan integrasi penuh ke `audit_log_trail` (*immutable*).
-2. **Pengingat Tenggat Waktu Otomatis (*Due Date Reminder*):**
-   - Indikator visual **Segera Jatuh Tempo (H-1)** & **Terlambat (Overdue)** pada Dashboard, Inbox, Modal Detail, dan Timeline.
-   - Artisan Command terjadwal (`hourly`, anti-spam/idempotent) untuk pengiriman pengingat tenggat via WhatsApp & pencatatan audit trail.
-3. **Cetak Otomatis PDF Lembar Disposisi Resmi:**
-   - Generate PDF berkop resmi Bawaslu Kota Cimahi (`barryvdh/laravel-dompdf`) memuat metadata surat, rantai instruksi berjenjang, audit trail kronologis, dan QR-Code verifikasi unik.
-4. **Stamping QR-Code Kriptografis (`SHA-256`) & Portal Verifikasi Publik:**
-   - Pimpinan/Super Admin dapat mengesahkan dokumen PDF (*Surat Keluar*, *Surat Keputusan*, *Nota Dinas*, *Lembar Disposisi*) melalui tombol **Generate QR Sign & Stamp PDF** (`setasign/fpdi` + `chillerlan/php-qrcode` + hash `SHA-256` 64 karakter hex) dan otomatis mengunci dokumen (`is_locked = true`).
-   - **Portal Publik Tanpa Login** (`/verify-doc/:token`, *rate limit* 60 req/menit) responsif mobile & desktop untuk memeriksa keaslian dokumen (Hijau: Valid / Merah: Tidak Terdaftar) serta **Uji Keutuhan File PDF Mandiri (Tamper Check)** yang mendeteksi perubahan biner walau hanya 1 byte.
+### 1. Modul 1 — E-Disposisi Persuratan Berjenjang, Pengingat Tenggat, & Verifikasi QR-Code Kriptografis (`SHA-256`)
+- **Disposisi Multi-Tier (*Top-Down*):** Pimpinan (Ketua Bawaslu / Koordinator Sekretariat / Super Admin) membuat instruksi disposisi awal atas dokumen **Surat Masuk** di E-Arsip; Kepala Divisi/Kasubag meneruskan **Sub-Disposisi** berjenjang ke Staf pelaksana.
+- **5 Sifat & 5 Status Siklus Hidup:** Sifat (`BIASA`, `PENTING`, `SEGERA`, `SANGAT_SEGERA`, `RAHASIA` dengan proteksi ketat Anti-IDOR), Status (`PENDING` → `READ` [auto-read] → `IN_PROGRESS` → `COMPLETED` [wajib laporan & file bukti PDF/JPG/PNG maks. 5 MB] / `CANCELLED` [wajib alasan, ditolak jika selesai]).
+- **Notifikasi WA Non-Blocking & Pengingat Tenggat Otomatis:** Notifikasi via `FonnteService` (tidak pernah menggagalkan transaksi DB), indikator visual **Segera Jatuh Tempo (H-1)** & **Terlambat (Overdue)**, serta Artisan Command terjadwal `disposisi:remind-deadline` (`hourly`, idempotent).
+- **Cetak PDF Lembar Disposisi & Stamping QR `SHA-256`:** Generate PDF berkop resmi Bawaslu (`barryvdh/laravel-dompdf`), stamping QR-Code kriptografis (`setasign/fpdi` + `chillerlan/php-qrcode` + `SHA-256` 64-hex, mengunci dokumen `is_locked = true`), serta **Portal Publik Tanpa Login** (`/verify-doc/:token`, `throttle:60,1`) dengan **Uji Keutuhan File PDF Mandiri (*Tamper Check* 1-byte)**.
+
+### 2. Modul 2 — E-Drafting, Penomoran Surat Otomatis (Perbawaslu No. 11/2020), & Paraf Berjenjang Surat Keluar
+- **4 Template Naskah Dinas Resmi:** Penyusunan draft *Surat Balasan*, *Surat Tugas*, *Surat Undangan*, dan *Nota Dinas* (baik mandiri maupun 1-klik **"Buat Surat Balasan"** dari tiket Disposisi dengan rujukan surat masuk terisi otomatis), lengkap dengan penyimpanan metadata terstruktur (`meta_surat`) dan pratinjau PDF `DomPDF`.
+- **Alur Paraf Berjenjang 4-Tingkat (*Bottom-Up*):** `DRAFT` (Staf) → `MENUNGGU_PARAF_KADIV` (Kordiv) → `MENUNGGU_PARAF_KOORSEK` (Koordinator Sekretariat) → `MENUNGGU_PERSETUJUAN_KETUA` (Ketua Bawaslu) → `TERBIT_TERVERIFIKASI`, lengkap dengan cabang `PERLU_REVISI` berversi, *Immutable Audit Log* (`riwayat_paraf_surat`), proteksi Anti-IDOR draft `RAHASIA`, dan notifikasi WA `FonnteService`.
+- **Penomoran Otomatis Anti-Duplikat & Auto-QR:** Saat Ketua menyetujui & menerbitkan, sistem mengunci counter secara atomik (`lockForUpdate()`), menghasilkan nomor resmi Perbawaslu 11/2020 (`{001}/{KODE}/K.JB-24/{BLN}/{THN}`), merender PDF resmi, menyimpannya ke `arsip_dokumen`, langsung membubuhkan segel **QR-Code `SHA-256`**, serta menautkannya ke tiket Disposisi terkait.
+
+### 3. Modul 3 — Agenda Rapat, Daftar Hadir, E-Notulensi QR `SHA-256`, & Action Item Tracker
+- **Integrasi 3-Arah (Konversi 1-Klik):** Buat agenda rapat langsung dari tiket Disposisi (**"Jadwalkan Rapat"**) maupun dari Surat Undangan terbit Modul 2 (**"Konversi ke Agenda Rapat"** dengan prefill otomatis jadwal, tempat, dan acara dari `meta_surat`), dilengkapi tampilan **Daftar & Mode Kalender Bulanan** serta proteksi Anti-IDOR rapat `RAHASIA`.
+- **Presensi Peserta & Pengingat WA H-1:** Manajemen peserta internal & eksternal, konfirmasi kehadiran (`HADIR` / `IZIN` / `TIDAK_HADIR`) dengan cap waktu hadir, serta Artisan Command terjadwal `rapat:remind-schedule` (`hourly`, idempotent).
+- **Finalisasi E-Notulensi Auto-QR & Action Items:** Pelacakan tindak lanjut hasil rapat per PIC (`TODO` → `IN_PROGRESS` → `DONE`) dan finalisasi PDF **Notulensi & Daftar Hadir Resmi** yang otomatis terbit ke `arsip_dokumen`, dibubuhi segel **QR-Code `SHA-256`**, dan **terlampir otomatis sebagai bukti penyelesaian Disposisi** terkait.
+- **Dashboard & Sidebar Terintegrasi:** 3 widget eksekutif real-time pada Dashboard Utama, live badge counter pada Sidebar (`E-Disposisi`, `E-Surat Keluar & Paraf`, `Agenda Rapat & Notulensi`), dan pencatatan penuh ke `audit_log_trail` (*immutable*).
 
 ### Perintah Operasional, Seeder Demo/UAT, Scheduler, & Pengujian
 
 Jalankan perintah berikut dari direktori `e-bawaslu-api`:
 
 ```bash
-# 1. Jalankan seluruh migrasi database (termasuk tabel disposisi, riwayat, QR, & kolom reminder)
+# 1. Jalankan seluruh migrasi database (termasuk seluruh 11 tabel baru Capstone)
 php artisan migrate --force
 php artisan storage:link
 
-# 2. Isi data dummy realistis Bawaslu Kota Cimahi siap demo & UAT (100% idempotent / aman diulang)
+# 2. Isi data dummy realistis Bawaslu Kota Cimahi siap demo & UAT untuk semua 3 modul (100% idempotent)
 php artisan db:seed --class=CapstoneDemoSeeder
 
-# 3. Uji / jalankan command pengingat tenggat disposisi (H-1 & Overdue)
+# 3. Uji / jalankan command pengingat tenggat disposisi (H-1 & Overdue) & jadwal rapat (H-1)
 php artisan disposisi:remind-deadline --dry-run
 php artisan disposisi:remind-deadline
+php artisan rapat:remind-schedule --dry-run
+php artisan rapat:remind-schedule
 
-# 4. Verifikasi jadwal scheduler Laravel (terdaftar hourly tanpa tumpang tindih)
+# 4. Verifikasi jadwal scheduler Laravel (keduanya terdaftar hourly tanpa tumpang tindih)
 php artisan schedule:list
 # Untuk mengaktifkan cron worker scheduler di lingkungan server/lokal:
 php artisan schedule:work
 
-# 5. Jalankan seluruh suite pengujian otomatis backend (PHPUnit — 41 test, 536 assertions)
+# 5. Jalankan seluruh suite pengujian otomatis backend (PHPUnit — 51 test, 765 assertions)
 php artisan test
 ```
 
@@ -141,4 +145,10 @@ cd e-bawaslu-web
 npm run build
 ```
 
-> **Dokumen Panduan & Formulir UAT Lengkap:** Lihat [Panduan_Implementasi_Capstone_Bawaslu_eOffice.pdf](./Panduan_Implementasi_Capstone_Bawaslu_eOffice.pdf) di folder root repositori (mencakup arsitektur, daftar API, skenario demo sebelum vs sesudah, manual pengguna per peran, laporan pengujian, dan lembar UAT siap cetak/tanda tangan).
+> **4 URL Portal Verifikasi Publik Deterministik (pasca `CapstoneDemoSeeder`):**
+> - Surat Keluar (`010/SKL/BAWASLU-CMH/2026`): `/verify-doc/11111111-2222-4333-8444-555555555551`
+> - Surat Balasan Hasil E-Paraf (`001/PM.00.02/K.JB-24/12/2026`): `/verify-doc/11111111-2222-4333-8444-555555555552`
+> - Surat Undangan Terbit (`002/TI.00.00/K.JB-24/12/2026`): `/verify-doc/11111111-2222-4333-8444-555555555553`
+> - Notulensi Rapat Resmi Ber-QR: `/verify-doc/11111111-2222-4333-8444-555555555554`
+>
+> **Dokumen Panduan & Formulir UAT Lengkap (Semua Modul):** Lihat [Panduan_Implementasi_Capstone_Bawaslu_eOffice.pdf](./Panduan_Implementasi_Capstone_Bawaslu_eOffice.pdf) di folder root repositori (mencakup latar belakang & urgensi setiap modul, fondasi KP + 3 modul Capstone, arsitektur 3-arah, 45+ endpoint API, skenario demo lengkap, manual pengguna per peran, laporan pengujian 51/51 test, formulir UAT 20 skenario, dan riwayat lengkap Git Commit).
