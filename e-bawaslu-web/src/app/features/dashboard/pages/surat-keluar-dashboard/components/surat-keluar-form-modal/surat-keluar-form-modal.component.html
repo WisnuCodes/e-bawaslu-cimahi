@@ -1,0 +1,305 @@
+<div class="modal-backdrop" *ngIf="isOpen">
+  <div class="modal-panel wizard-modal-panel" role="dialog" aria-modal="true" aria-labelledby="surat-form-title">
+    <div class="modal-header">
+      <div>
+        <span class="header-pill">
+          <mat-icon>edit_document</mat-icon>
+          E-Drafting Perbawaslu No. 11/2020
+        </span>
+        <h3 class="modal-title" id="surat-form-title">{{ modalTitle }}</h3>
+      </div>
+      <button type="button" mat-icon-button aria-label="Tutup modal" (click)="onClose()" [disabled]="isSubmitting">
+        <mat-icon>close</mat-icon>
+      </button>
+    </div>
+
+    <!-- Banner Disposisi Terkait (jika dibuka dari halaman Disposisi) -->
+    <div class="context-banner" *ngIf="disposisiContext || editDraft?.disposisi">
+      <mat-icon>forward_to_inbox</mat-icon>
+      <div>
+        <strong>Tertaut ke Disposisi Surat Masuk:</strong>
+        <span>{{ disposisiContext?.no_surat_masuk || editDraft?.disposisi?.no_surat_masuk || '-' }}</span>
+        &bull; {{ disposisiContext?.perihal_surat_masuk || editDraft?.disposisi?.perihal_surat_masuk || '' }}
+        <div class="context-sub" *ngIf="disposisiContext?.instruksi || editDraft?.disposisi?.instruksi">
+          Instruksi: "{{ disposisiContext?.instruksi || editDraft?.disposisi?.instruksi }}"
+        </div>
+      </div>
+    </div>
+
+    <!-- Banner Catatan Revisi (jika sedang memperbaiki draft PERLU_REVISI) -->
+    <div class="revisi-banner" *ngIf="editDraft?.status === 'PERLU_REVISI' && editDraft?.catatan_revisi_terakhir">
+      <mat-icon>rate_review</mat-icon>
+      <div>
+        <strong>Catatan Revisi dari Pemeriksa:</strong>
+        <p>{{ editDraft?.catatan_revisi_terakhir }}</p>
+      </div>
+    </div>
+
+    <!-- Pesan Error Validasi -->
+    <div class="error-banner" *ngIf="errorMessage">
+      <mat-icon>error_outline</mat-icon>
+      <span>{{ errorMessage }}</span>
+    </div>
+
+    <div class="wizard-form">
+      <!-- Bagian 1: Pilihan 4 Template Naskah Dinas -->
+      <div class="form-section">
+        <label class="section-label">1. Pilih Template Jenis Naskah Dinas</label>
+        <div class="template-grid">
+          <button
+            type="button"
+            class="template-card"
+            *ngFor="let opt of jenisOptions"
+            [class.selected]="jenisNaskah === opt.value"
+            (click)="selectJenisNaskah(opt.value)">
+            <div class="template-card-top">
+              <mat-icon>{{ opt.icon }}</mat-icon>
+              <strong>{{ opt.label }}</strong>
+            </div>
+            <small>{{ opt.desc }}</small>
+          </button>
+        </div>
+      </div>
+
+      <!-- Bagian 2: Kode Klasifikasi Perbawaslu, Tanggal, & Pratinjau Nomor Otomatis -->
+      <div class="form-section">
+        <label class="section-label">2. Klasifikasi Tata Naskah Dinas &amp; Pratinjau Penomoran Otomatis</label>
+        <div class="two-col">
+          <mat-form-field appearance="outline" subscriptSizing="dynamic" class="full-width">
+            <mat-label>Kode Klasifikasi Perbawaslu 11/2020</mat-label>
+            <mat-select [(ngModel)]="klasifikasiId" (selectionChange)="refreshPreviewNomor()" required>
+              <mat-option *ngFor="let kl of klasifikasiList" [value]="kl.id">
+                <strong>{{ kl.kode }}</strong> &mdash; {{ kl.nama_klasifikasi }}
+              </mat-option>
+            </mat-select>
+          </mat-form-field>
+
+          <mat-form-field appearance="outline" subscriptSizing="dynamic" class="full-width">
+            <mat-label>Tanggal Surat</mat-label>
+            <input matInput type="date" [(ngModel)]="tanggalSurat" (change)="refreshPreviewNomor()" required>
+          </mat-form-field>
+        </div>
+
+        <!-- Live Pratinjau Format Nomor Surat -->
+        <div class="nomor-preview-box" *ngIf="previewNomor || isLoadingPreviewNomor">
+          <mat-icon>confirmation_number</mat-icon>
+          <div class="nomor-preview-content" *ngIf="previewNomor as pn">
+            <div class="nomor-preview-row">
+              <span class="preview-tag">PRATINJAU FORMAT NOMOR RESMI</span>
+              <code class="preview-code">{{ pn.pola_nomor }}</code>
+            </div>
+            <small>
+              Estimasi nomor urut atomik saat disetujui Ketua: <strong>{{ pn.estimasi_nomor }}</strong>
+              (Nomor resmi baru dibangkitkan secara atomik ketika Ketua menyetujui &amp; menerbitkan surat).
+            </small>
+          </div>
+          <span *ngIf="!previewNomor && isLoadingPreviewNomor" class="preview-loading">Menghitung format penomoran...</span>
+        </div>
+
+        <!-- Pilihan Sifat Surat -->
+        <div class="sifat-block">
+          <span class="sub-label">Sifat Keamanan Naskah</span>
+          <div class="sifat-grid">
+            <button
+              type="button"
+              class="sifat-pill"
+              *ngFor="let sp of sifatOptions"
+              [ngClass]="'sifat-' + sp.value.toLowerCase()"
+              [class.selected]="sifat === sp.value"
+              [disabled]="isDisposisiRahasia && sp.value !== 'RAHASIA'"
+              (click)="sifat = sp.value">
+              <span class="sifat-pill-label">
+                <mat-icon *ngIf="sp.value === 'RAHASIA'">lock</mat-icon>
+                {{ sp.label }}
+              </span>
+              <span class="sifat-pill-desc">{{ sp.desc }}</span>
+            </button>
+          </div>
+          <div class="rahasia-note" *ngIf="sifat === 'RAHASIA'">
+            <mat-icon>shield</mat-icon>
+            <span>Proteksi Anti-IDOR Aktif: Draft <strong>RAHASIA</strong> hanya dapat dilihat Pembuat, Pejabat Reviewer pada rantai paraf, Ketua Bawaslu, dan Super Admin.</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bagian 3: Metadata Utama Surat -->
+      <div class="form-section">
+        <label class="section-label">3. Tujuan, Perihal, &amp; Metadata Naskah</label>
+        <div class="two-col">
+          <mat-form-field appearance="outline" subscriptSizing="dynamic" class="full-width">
+            <mat-label>Tujuan Penerima (Yth.)</mat-label>
+            <input matInput [(ngModel)]="tujuanPenerima" placeholder="Contoh: Ketua Bawaslu Provinsi Jawa Barat" required>
+          </mat-form-field>
+
+          <mat-form-field appearance="outline" subscriptSizing="dynamic" class="full-width">
+            <mat-label>Lampiran</mat-label>
+            <input matInput [(ngModel)]="lampiran" placeholder="Contoh: 1 (satu) berkas atau -">
+          </mat-form-field>
+        </div>
+
+        <mat-form-field appearance="outline" subscriptSizing="dynamic" class="full-width">
+          <mat-label>Perihal / Hal Surat</mat-label>
+          <input matInput [(ngModel)]="perihal" placeholder="Tuliskan perihal surat secara singkat dan jelas..." required>
+        </mat-form-field>
+
+        <mat-form-field appearance="outline" subscriptSizing="dynamic" class="full-width" *ngIf="jenisNaskah !== 'NOTA_DINAS'">
+          <mat-label>Alamat Tujuan (Opsional)</mat-label>
+          <input matInput [(ngModel)]="alamatTujuan" placeholder="Contoh: Jl. Turangga No. 25, Kota Bandung (kosongkan untuk 'di Tempat')">
+        </mat-form-field>
+      </div>
+
+      <!-- Bagian 4: Input Dinamis Meta Surat Sesuai Jenis Template -->
+      <div class="form-section meta-section" *ngIf="jenisNaskah === 'SURAT_BALASAN'">
+        <label class="section-label">4. Rujukan Surat Masuk (Khusus Surat Balasan)</label>
+        <div class="two-col">
+          <mat-form-field appearance="outline" subscriptSizing="dynamic" class="full-width">
+            <mat-label>Nomor Surat Rujukan</mat-label>
+            <input matInput [(ngModel)]="nomorSuratRujukan" placeholder="Contoh: 001/SM/BAWASLU-CMH/2026">
+          </mat-form-field>
+          <mat-form-field appearance="outline" subscriptSizing="dynamic" class="full-width">
+            <mat-label>Tanggal Surat Rujukan</mat-label>
+            <input matInput type="date" [(ngModel)]="tanggalSuratRujukan">
+          </mat-form-field>
+        </div>
+      </div>
+
+      <div class="form-section meta-section" *ngIf="jenisNaskah === 'SURAT_UNDANGAN'">
+        <label class="section-label">4. Detail Jadwal Acara / Rapat (Khusus Surat Undangan &mdash; Siap Integrasi Agenda Rapat)</label>
+        <div class="three-col">
+          <mat-form-field appearance="outline" subscriptSizing="dynamic" class="full-width">
+            <mat-label>Hari / Tanggal Acara</mat-label>
+            <input matInput type="date" [(ngModel)]="hariTanggalAcara">
+          </mat-form-field>
+          <mat-form-field appearance="outline" subscriptSizing="dynamic" class="full-width">
+            <mat-label>Waktu Mulai (WIB)</mat-label>
+            <input matInput type="time" [(ngModel)]="waktuMulaiAcara">
+          </mat-form-field>
+          <mat-form-field appearance="outline" subscriptSizing="dynamic" class="full-width">
+            <mat-label>Waktu Selesai (WIB)</mat-label>
+            <input matInput type="time" [(ngModel)]="waktuSelesaiAcara">
+          </mat-form-field>
+        </div>
+        <div class="two-col">
+          <mat-form-field appearance="outline" subscriptSizing="dynamic" class="full-width">
+            <mat-label>Tempat / Lokasi Kegiatan</mat-label>
+            <input matInput [(ngModel)]="tempatAcara" placeholder="Contoh: Ruang Rapat Pleno Lt. 2 Bawaslu Kota Cimahi">
+          </mat-form-field>
+          <mat-form-field appearance="outline" subscriptSizing="dynamic" class="full-width">
+            <mat-label>Acara / Agenda Pokok</mat-label>
+            <input matInput [(ngModel)]="agendaAcara" placeholder="Contoh: Rapat Koordinasi Pengawasan Tahapan">
+          </mat-form-field>
+        </div>
+      </div>
+
+      <div class="form-section meta-section" *ngIf="jenisNaskah === 'SURAT_TUGAS'">
+        <label class="section-label">4. Detail Dasar Tugas &amp; Daftar Pegawai Ditugaskan</label>
+        <mat-form-field appearance="outline" subscriptSizing="dynamic" class="full-width">
+          <mat-label>Dasar Pelaksanaan Tugas</mat-label>
+          <textarea matInput [(ngModel)]="dasarTugas" rows="2" placeholder="Tuliskan peraturan/surat dasar penerbitan surat tugas..."></textarea>
+        </mat-form-field>
+
+        <div class="three-col">
+          <mat-form-field appearance="outline" subscriptSizing="dynamic" class="full-width">
+            <mat-label>Tanggal Mulai Tugas</mat-label>
+            <input matInput type="date" [(ngModel)]="tanggalMulaiTugas">
+          </mat-form-field>
+          <mat-form-field appearance="outline" subscriptSizing="dynamic" class="full-width">
+            <mat-label>Tanggal Selesai Tugas</mat-label>
+            <input matInput type="date" [(ngModel)]="tanggalSelesaiTugas">
+          </mat-form-field>
+          <mat-form-field appearance="outline" subscriptSizing="dynamic" class="full-width">
+            <mat-label>Lokasi Penugasan</mat-label>
+            <input matInput [(ngModel)]="lokasiTugas" placeholder="Kecamatan / Instansi tujuan">
+          </mat-form-field>
+        </div>
+
+        <!-- Builder Daftar Pegawai Ditugaskan -->
+        <div class="pegawai-builder">
+          <span class="sub-label">Daftar Pegawai / Pejabat yang Ditugaskan ({{ pegawaiDitugaskan.length }} orang)</span>
+          <div class="pegawai-pick-row">
+            <mat-form-field appearance="outline" subscriptSizing="dynamic" class="flex-1">
+              <mat-label>Pilih Pegawai dari Direktori Bawaslu</mat-label>
+              <mat-select [(ngModel)]="selectedPegawaiUserId">
+                <mat-option *ngFor="let p of pegawaiList" [value]="p.user_id">
+                  {{ p.name }} ({{ p.role }})
+                </mat-option>
+              </mat-select>
+            </mat-form-field>
+            <button type="button" mat-stroked-button color="primary" (click)="addPegawaiFromDropdown()" [disabled]="!selectedPegawaiUserId">
+              <mat-icon>person_add</mat-icon> Tambah
+            </button>
+          </div>
+
+          <div class="pegawai-manual-row">
+            <input type="text" class="mini-input" [(ngModel)]="manualPegawaiNama" placeholder="Atau ketik nama manual...">
+            <input type="text" class="mini-input" [(ngModel)]="manualPegawaiJabatan" placeholder="Jabatan">
+            <input type="text" class="mini-input mini-nip" [(ngModel)]="manualPegawaiNip" placeholder="NIP (opsional)">
+            <button type="button" mat-stroked-button (click)="addPegawaiManual()" [disabled]="!manualPegawaiNama.trim()">
+              <mat-icon>add</mat-icon>
+            </button>
+          </div>
+
+          <div class="pegawai-chips" *ngIf="pegawaiDitugaskan.length > 0">
+            <div class="pegawai-row-item" *ngFor="let p of pegawaiDitugaskan; let i = index">
+              <span><strong>{{ i + 1 }}. {{ p.nama }}</strong> &mdash; {{ p.jabatan || '-' }} <small *ngIf="p.nip && p.nip !== '-'">({{ p.nip }})</small></span>
+              <button type="button" mat-icon-button color="warn" aria-label="Hapus pegawai" (click)="removePegawai(i)">
+                <mat-icon>delete_outline</mat-icon>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bagian 5: Isi Naskah & Tembusan -->
+      <div class="form-section">
+        <label class="section-label">5. Isi Naskah Dinas &amp; Tembusan</label>
+        <mat-form-field appearance="outline" subscriptSizing="dynamic" class="full-width">
+          <mat-label>{{ jenisNaskah === 'SURAT_TUGAS' ? 'Uraian Tugas (Kolom "Untuk")' : 'Isi Naskah Surat (Pisahkan paragraf dengan Enter)' }}</mat-label>
+          <textarea matInput [(ngModel)]="isiSurat" rows="6" placeholder="Tuliskan isi naskah dinas secara formal sesuai tata naskah Bawaslu..." required></textarea>
+        </mat-form-field>
+
+        <mat-form-field appearance="outline" subscriptSizing="dynamic" class="full-width">
+          <mat-label>Tembusan (Opsional, satu baris per penerima)</mat-label>
+          <textarea matInput [(ngModel)]="tembusan" rows="2" placeholder="1. Ketua Bawaslu Provinsi Jawa Barat&#10;2. Arsip"></textarea>
+        </mat-form-field>
+      </div>
+
+      <!-- Opsi Tujuan Paraf Kordiv (khusus Staf saat ingin langsung Simpan & Ajukan) -->
+      <div class="form-section submit-options-box" *ngIf="showKadivPicker && kadivList.length > 0">
+        <label class="section-label">Opsi Pengajuan Paraf Tahap I (Kepala Divisi / Kordiv)</label>
+        <div class="two-col">
+          <mat-form-field appearance="outline" subscriptSizing="dynamic" class="full-width">
+            <mat-label>Pejabat Kordiv Pemeriksa</mat-label>
+            <mat-select [(ngModel)]="selectedReviewerId">
+              <mat-option *ngFor="let k of kadivList" [value]="k.user_id">
+                {{ k.name }} &mdash; {{ k.role }} {{ k.same_divisi ? '(Divisi Anda)' : '' }}
+              </mat-option>
+            </mat-select>
+          </mat-form-field>
+
+          <mat-form-field appearance="outline" subscriptSizing="dynamic" class="full-width">
+            <mat-label>Catatan Pengajuan (Opsional)</mat-label>
+            <input matInput [(ngModel)]="catatanPengajuan" placeholder="Contoh: Mohon pemeriksaan dan paraf Bapak/Ibu Kordiv">
+          </mat-form-field>
+        </div>
+      </div>
+    </div>
+
+    <!-- Footer Aksi Modal -->
+    <div class="modal-actions">
+      <button type="button" mat-stroked-button (click)="onClose()" [disabled]="isSubmitting">
+        Batal
+      </button>
+      <button type="button" mat-stroked-button color="primary" (click)="submit(false)" [disabled]="isSubmitting">
+        <mat-icon *ngIf="!isSubmitting || submitMode !== 'draft'">save</mat-icon>
+        <mat-progress-spinner *ngIf="isSubmitting && submitMode === 'draft'" diameter="18" mode="indeterminate"></mat-progress-spinner>
+        {{ isEditMode ? 'Simpan Perubahan' : 'Simpan sebagai Draft' }}
+      </button>
+      <button type="button" mat-flat-button color="primary" (click)="submit(true)" [disabled]="isSubmitting">
+        <mat-icon *ngIf="!isSubmitting || submitMode !== 'ajukan'">send</mat-icon>
+        <mat-progress-spinner *ngIf="isSubmitting && submitMode === 'ajukan'" diameter="18" mode="indeterminate"></mat-progress-spinner>
+        {{ editDraft?.status === 'PERLU_REVISI' ? 'Simpan & Ajukan Revisi' : 'Simpan & Ajukan Paraf' }}
+      </button>
+    </div>
+  </div>
+</div>

@@ -1,0 +1,347 @@
+<div class="modal-backdrop" *ngIf="isOpen">
+  <div class="detail-modal-panel" role="dialog" aria-modal="true" aria-labelledby="detail-surat-title">
+    <div class="modal-header">
+      <div>
+        <h3 class="modal-title" id="detail-surat-title">Detail Naskah Dinas &amp; Paraf Berjenjang</h3>
+        <p class="modal-subtitle" *ngIf="draft">
+          <strong>{{ draft.nomor_surat_resmi || '[DRAFT - BELUM BERNOMOR RESMI]' }}</strong>
+          &bull; {{ draft.perihal }}
+        </p>
+      </div>
+      <button type="button" mat-icon-button aria-label="Tutup detail" (click)="onClose()">
+        <mat-icon>close</mat-icon>
+      </button>
+    </div>
+
+    <div class="state-center" *ngIf="isLoadingDetail">
+      <mat-progress-spinner diameter="34" mode="indeterminate"></mat-progress-spinner>
+      <p>Memuat detail naskah &amp; riwayat paraf...</p>
+    </div>
+
+    <div class="detail-body" *ngIf="!isLoadingDetail && draft as d">
+      <div class="detail-badges">
+        <span class="jenis-chip">{{ d.jenis_naskah_label }}</span>
+        <span class="kode-chip" *ngIf="d.klasifikasi">{{ d.klasifikasi.kode }} &mdash; {{ d.klasifikasi.nama_klasifikasi }}</span>
+        <span class="sifat-chip" [ngClass]="'sifat-' + d.sifat.toLowerCase()">
+          <mat-icon *ngIf="d.sifat === 'RAHASIA'">lock</mat-icon>
+          Sifat: {{ d.sifat }}
+        </span>
+        <span class="status-chip" [ngClass]="'status-' + d.status.toLowerCase()">
+          {{ getStatusLabel(d.status) }}
+        </span>
+        <span class="versi-chip">Versi v{{ d.versi_revisi }}</span>
+      </div>
+
+      <!-- Visual 4-Step Paraf Stepper -->
+      <div class="stepper-card">
+        <h4>Alur Paraf Berjenjang (Bottom-Up Approval-to-Sign)</h4>
+        <div class="stepper-grid">
+          <div class="stepper-node" *ngFor="let st of d.stepper" [ngClass]="'node-' + st.state">
+            <div class="node-icon-wrap">
+              <mat-icon>{{ getStepIcon(st.state) }}</mat-icon>
+              <span class="node-num">Tahap {{ st.step }}</span>
+            </div>
+            <strong class="node-title">{{ st.label }}</strong>
+            <span class="node-actor">{{ st.actor_name || 'Menunggu tahapan' }}</span>
+            <small class="node-role">{{ st.actor_role || '' }}</small>
+            <small class="node-time" *ngIf="st.timestamp">{{ st.timestamp | date:'dd MMM yyyy, HH:mm' }} WIB</small>
+          </div>
+        </div>
+      </div>
+
+      <!-- Banner Surat Resmi Terbit & Verifikasi QR-Code SHA-256 -->
+      <div class="published-banner" *ngIf="d.status === 'TERBIT_TERVERIFIKASI'">
+        <div class="published-title-row">
+          <mat-icon>verified</mat-icon>
+          <div>
+            <h4>Surat Keluar Resmi Terbit &amp; Terverifikasi Kriptografis (SHA-256)</h4>
+            <p>Nomor Surat Resmi: <strong>{{ d.nomor_surat_resmi }}</strong> &bull; Disahkan {{ d.published_at | date:'dd MMM yyyy, HH:mm' }} WIB</p>
+          </div>
+        </div>
+
+        <div class="qr-meta-box" *ngIf="d.arsip">
+          <div><strong>Token QR:</strong> <code>{{ d.arsip.qr_verification_token }}</code></div>
+          <div *ngIf="d.arsip.document_hash"><strong>Sidik Jari SHA-256:</strong> <code>{{ d.arsip.document_hash }}</code></div>
+        </div>
+
+        <div class="published-actions">
+          <button type="button" mat-flat-button color="primary" (click)="downloadSignedPdf()" [disabled]="isDownloadingSigned">
+            <mat-icon>download</mat-icon>
+            {{ isDownloadingSigned ? 'Mengunduh...' : 'Unduh PDF Terverifikasi (SHA-256)' }}
+          </button>
+          <button type="button" mat-stroked-button color="primary" *ngIf="d.arsip?.qr_verification_token" (click)="openPublicVerifyPage(d.arsip?.qr_verification_token)">
+            <mat-icon>qr_code_scanner</mat-icon> Buka Portal Verifikasi QR
+          </button>
+          <button type="button" mat-stroked-button *ngIf="d.arsip?.qr_verification_token" (click)="copyVerifyLink(d.arsip?.qr_verification_token)">
+            <mat-icon>content_copy</mat-icon> Salin Tautan QR
+          </button>
+          <a mat-stroked-button routerLink="/dashboard/arsip" (click)="onClose()">
+            <mat-icon>folder_shared</mat-icon> Lihat di E-Arsip
+          </a>
+        </div>
+      </div>
+
+      <!-- Banner Catatan Revisi -->
+      <div class="revisi-detail-box" *ngIf="d.status === 'PERLU_REVISI' && d.catatan_revisi_terakhir">
+        <mat-icon>rate_review</mat-icon>
+        <div>
+          <h4>Draft Dikembalikan untuk Revisi</h4>
+          <p>{{ d.catatan_revisi_terakhir }}</p>
+        </div>
+      </div>
+
+      <!-- Kartu Disposisi Terkait -->
+      <div class="disposisi-ref-box" *ngIf="d.disposisi">
+        <mat-icon>forward_to_inbox</mat-icon>
+        <div>
+          <strong>Surat Balasan / Tindak Lanjut dari Disposisi:</strong>
+          <div>Surat Masuk <strong>{{ d.disposisi.no_surat_masuk }}</strong> &mdash; {{ d.disposisi.perihal_surat_masuk }}</div>
+          <small>Instruksi: "{{ d.disposisi.instruksi }}"</small>
+        </div>
+      </div>
+
+      <!-- Toolbar Aksi Kontekstual -->
+      <div class="action-toolbar">
+        <button type="button" mat-stroked-button color="primary" (click)="togglePdfPreview()">
+          <mat-icon>picture_as_pdf</mat-icon> {{ showPdfPreview ? 'Tutup Pratinjau PDF' : 'Pratinjau PDF' }}
+        </button>
+
+        <button type="button" mat-stroked-button *ngIf="d.permissions.can_edit" (click)="editRequested.emit(d)">
+          <mat-icon>edit</mat-icon> Edit Draft
+        </button>
+
+        <button type="button" mat-flat-button color="primary" *ngIf="d.permissions.can_ajukan" (click)="openActionForm('ajukan')">
+          <mat-icon>send</mat-icon> {{ d.status === 'PERLU_REVISI' ? 'Ajukan Ulang Revisi' : 'Ajukan Paraf' }}
+        </button>
+
+        <button type="button" mat-flat-button class="btn-paraf" *ngIf="d.permissions.can_paraf" (click)="openActionForm('paraf')">
+          <mat-icon>how_to_reg</mat-icon> Paraf &amp; Teruskan
+        </button>
+
+        <button type="button" mat-flat-button class="btn-publish" *ngIf="d.permissions.can_terbitkan" (click)="openActionForm('terbitkan')">
+          <mat-icon>verified</mat-icon> Setujui &amp; Terbitkan (+ Auto QR SHA-256)
+        </button>
+
+        <button type="button" mat-stroked-button color="warn" *ngIf="d.permissions.can_revisi" (click)="openActionForm('revisi')">
+          <mat-icon>undo</mat-icon> Kembalikan Revisi
+        </button>
+
+        <button type="button" mat-stroked-button color="warn" *ngIf="d.permissions.can_batalkan" (click)="openActionForm('batalkan')">
+          <mat-icon>cancel</mat-icon> Batalkan Draft
+        </button>
+      </div>
+
+      <!-- Inline Form Ajukan -->
+      <div class="inline-action-box box-blue" *ngIf="activeActionForm === 'ajukan'">
+        <h4>{{ d.status === 'PERLU_REVISI' ? 'Konfirmasi Ajukan Ulang Draft Revisi' : 'Konfirmasi Pengajuan Paraf Berjenjang' }}</h4>
+        <mat-form-field appearance="outline" subscriptSizing="dynamic" class="full-width" *ngIf="showKadivSelectorOnAjukan && kadivOptions.length > 0">
+          <mat-label>Tujuan Paraf Tahap I (Kepala Divisi / Kordiv)</mat-label>
+          <mat-select [(ngModel)]="selectedReviewerId">
+            <mat-option *ngFor="let k of kadivOptions" [value]="k.user_id">
+              {{ k.name }} &mdash; {{ k.role }} {{ k.same_divisi ? '(Divisi Anda)' : '' }}
+            </mat-option>
+          </mat-select>
+        </mat-form-field>
+        <mat-form-field appearance="outline" subscriptSizing="dynamic" class="full-width">
+          <mat-label>Catatan Pengajuan (Opsional)</mat-label>
+          <textarea matInput [(ngModel)]="actionCatatan" rows="2" placeholder="Mohon pemeriksaan dan paraf..."></textarea>
+        </mat-form-field>
+        <div class="inline-actions">
+          <button type="button" mat-stroked-button (click)="activeActionForm = ''" [disabled]="isExecutingAction">Batal</button>
+          <button type="button" mat-flat-button color="primary" (click)="submitAjukan()" [disabled]="isExecutingAction">
+            <mat-icon *ngIf="!isExecutingAction">send</mat-icon>
+            {{ isExecutingAction ? 'Mengajukan...' : 'Kirim Pengajuan Paraf' }}
+          </button>
+        </div>
+      </div>
+
+      <!-- Inline Form Paraf -->
+      <div class="inline-action-box box-teal" *ngIf="activeActionForm === 'paraf'">
+        <h4>Konfirmasi Paraf &amp; Penerusan ke Jenjang Berikutnya</h4>
+        <p class="inline-desc">
+          {{ d.status === 'MENUNGGU_PARAF_KADIV'
+            ? 'Setelah Anda memaraf, naskah akan diteruskan ke Koordinator Sekretariat untuk paraf tingkat II.'
+            : 'Setelah Anda memaraf, naskah akan diteruskan kepada Ketua Bawaslu untuk persetujuan final, penomoran otomatis, & segel QR SHA-256.' }}
+        </p>
+        <mat-form-field appearance="outline" subscriptSizing="dynamic" class="full-width">
+          <mat-label>Catatan Paraf (Opsional)</mat-label>
+          <textarea matInput [(ngModel)]="actionCatatan" rows="2" placeholder="Substansi dan tata naskah sudah sesuai..."></textarea>
+        </mat-form-field>
+        <div class="inline-actions">
+          <button type="button" mat-stroked-button (click)="activeActionForm = ''" [disabled]="isExecutingAction">Batal</button>
+          <button type="button" mat-flat-button class="btn-paraf" (click)="submitParaf()" [disabled]="isExecutingAction">
+            <mat-icon *ngIf="!isExecutingAction">how_to_reg</mat-icon>
+            {{ isExecutingAction ? 'Memproses...' : 'Konfirmasi Paraf & Teruskan' }}
+          </button>
+        </div>
+      </div>
+
+      <!-- Inline Form Revisi -->
+      <div class="inline-action-box box-red" *ngIf="activeActionForm === 'revisi'">
+        <h4>Kembalikan Draft kepada Pembuat untuk Direvisi</h4>
+        <mat-form-field appearance="outline" subscriptSizing="dynamic" class="full-width">
+          <mat-label>Catatan Revisi Wajib (Minimal 5 karakter)</mat-label>
+          <textarea matInput [(ngModel)]="actionCatatan" rows="3" placeholder="Jelaskan bagian yang perlu diperbaiki..." required></textarea>
+        </mat-form-field>
+        <div class="inline-actions">
+          <button type="button" mat-stroked-button (click)="activeActionForm = ''" [disabled]="isExecutingAction">Batal</button>
+          <button type="button" mat-flat-button color="warn" (click)="submitRevisi()" [disabled]="isExecutingAction || actionCatatan.trim().length < 5">
+            <mat-icon *ngIf="!isExecutingAction">undo</mat-icon>
+            {{ isExecutingAction ? 'Mengembalikan...' : 'Kirim Catatan Revisi' }}
+          </button>
+        </div>
+      </div>
+
+      <!-- Inline Form Terbitkan (Ketua) -->
+      <div class="inline-action-box box-green" *ngIf="activeActionForm === 'terbitkan'">
+        <h4>Konfirmasi Persetujuan Final &amp; Penerbitan Resmi (+ Auto QR SHA-256)</h4>
+        <p class="inline-desc">
+          Sistem akan membangkitkan <strong>Nomor Surat Otomatis Perbawaslu 11/2020</strong> secara atomik, mencetak PDF berkop resmi, mengarsipkannya ke E-Arsip (terkunci), dan membubuhkan segel QR-Code <code>SHA-256</code>.
+        </p>
+        <div class="publish-preview-pill" *ngIf="publishNomorPreview">
+          <mat-icon>confirmation_number</mat-icon>
+          <span>Estimasi Nomor Resmi: <strong>{{ publishNomorPreview.estimasi_nomor }}</strong></span>
+        </div>
+        <mat-form-field appearance="outline" subscriptSizing="dynamic" class="full-width">
+          <mat-label>Catatan Pengesahan Ketua (Opsional)</mat-label>
+          <textarea matInput [(ngModel)]="actionCatatan" rows="2" placeholder="Disetujui untuk diterbitkan dan dikirim..."></textarea>
+        </mat-form-field>
+        <div class="inline-actions">
+          <button type="button" mat-stroked-button (click)="activeActionForm = ''" [disabled]="isExecutingAction">Batal</button>
+          <button type="button" mat-flat-button class="btn-publish" (click)="submitTerbitkan()" [disabled]="isExecutingAction">
+            <mat-icon *ngIf="!isExecutingAction">verified</mat-icon>
+            <mat-progress-spinner *ngIf="isExecutingAction" diameter="18" mode="indeterminate"></mat-progress-spinner>
+            {{ isExecutingAction ? 'Menerbitkan & Stamping QR...' : 'Setujui & Terbitkan Sekarang' }}
+          </button>
+        </div>
+      </div>
+
+      <!-- Inline Form Batalkan -->
+      <div class="inline-action-box box-red" *ngIf="activeActionForm === 'batalkan'">
+        <h4>Konfirmasi Pembatalan Draft Surat Keluar</h4>
+        <mat-form-field appearance="outline" subscriptSizing="dynamic" class="full-width">
+          <mat-label>Alasan Pembatalan Wajib (Minimal 5 karakter)</mat-label>
+          <textarea matInput [(ngModel)]="actionAlasan" rows="2" placeholder="Tuliskan alasan pembatalan..." required></textarea>
+        </mat-form-field>
+        <div class="inline-actions">
+          <button type="button" mat-stroked-button (click)="activeActionForm = ''" [disabled]="isExecutingAction">Tutup</button>
+          <button type="button" mat-flat-button color="warn" (click)="submitBatalkan()" [disabled]="isExecutingAction || actionAlasan.trim().length < 5">
+            <mat-icon *ngIf="!isExecutingAction">cancel</mat-icon>
+            {{ isExecutingAction ? 'Membatalkan...' : 'Konfirmasi Batalkan' }}
+          </button>
+        </div>
+      </div>
+
+      <!-- Panel Pratinjau PDF Inline -->
+      <div class="pdf-preview-panel" *ngIf="showPdfPreview">
+        <div class="pdf-preview-header">
+          <span>
+            <mat-icon>picture_as_pdf</mat-icon>
+            <strong>Pratinjau Naskah Dinas Resmi (PDF)</strong>
+            <small *ngIf="d.status !== 'TERBIT_TERVERIFIKASI'"> &mdash; Mode Draft</small>
+          </span>
+          <div class="pdf-preview-btns">
+            <button type="button" mat-stroked-button (click)="openPdfNewTab()">
+              <mat-icon>open_in_new</mat-icon> Tab Baru
+            </button>
+            <button type="button" mat-icon-button aria-label="Tutup PDF" (click)="closePdfPreview()">
+              <mat-icon>close</mat-icon>
+            </button>
+          </div>
+        </div>
+        <div class="state-center" *ngIf="isLoadingPdf">
+          <mat-progress-spinner diameter="32" mode="indeterminate"></mat-progress-spinner>
+          <p>Merender PDF Naskah Dinas Bawaslu Kota Cimahi...</p>
+        </div>
+        <iframe *ngIf="!isLoadingPdf && pdfSafeUrl" [src]="pdfSafeUrl" class="pdf-iframe" title="Pratinjau PDF Surat Keluar"></iframe>
+      </div>
+
+      <!-- Metadata & Isi -->
+      <div class="detail-info-grid">
+        <div class="info-box">
+          <span class="info-label">Tujuan Penerima</span>
+          <strong>{{ d.tujuan_penerima }}</strong>
+          <small *ngIf="d.alamat_tujuan">{{ d.alamat_tujuan }}</small>
+        </div>
+        <div class="info-box">
+          <span class="info-label">Pembuat &amp; Divisi Asal</span>
+          <strong>{{ d.pembuat?.name }}</strong>
+          <small>{{ d.pembuat?.role }} &bull; {{ d.divisi?.nama_divisi }}</small>
+        </div>
+        <div class="info-box">
+          <span class="info-label">Tanggal Surat &amp; Lampiran</span>
+          <strong>{{ d.tanggal_surat | date:'dd MMMM yyyy' }}</strong>
+          <small>Lampiran: {{ d.lampiran || '-' }}</small>
+        </div>
+        <div class="info-box">
+          <span class="info-label">Posisi Antrean Saat Ini</span>
+          <strong>{{ d.current_reviewer ? d.current_reviewer.name : (d.status === 'TERBIT_TERVERIFIKASI' ? 'Selesai — Terbit Resmi' : '-') }}</strong>
+          <small>{{ d.current_reviewer?.role || '' }}</small>
+        </div>
+      </div>
+
+      <!-- Metadata Khusus Template -->
+      <div class="detail-box meta-detail-box" *ngIf="d.meta_surat">
+        <h4 *ngIf="d.jenis_naskah === 'SURAT_UNDANGAN'"><mat-icon>event</mat-icon> Detail Jadwal Undangan / Agenda</h4>
+        <h4 *ngIf="d.jenis_naskah === 'SURAT_TUGAS'"><mat-icon>assignment_ind</mat-icon> Detail Penugasan &amp; Pegawai Ditugaskan</h4>
+        <h4 *ngIf="d.jenis_naskah === 'SURAT_BALASAN'"><mat-icon>reply</mat-icon> Rujukan Surat Masuk</h4>
+
+        <div class="meta-kv-grid" *ngIf="d.jenis_naskah === 'SURAT_UNDANGAN'">
+          <div><span>Hari / Tanggal:</span> <strong>{{ d.meta_surat.hari_tanggal || '-' }}</strong></div>
+          <div><span>Waktu:</span> <strong>{{ d.meta_surat.waktu_mulai || '-' }} &ndash; {{ d.meta_surat.waktu_selesai || '-' }} WIB</strong></div>
+          <div><span>Tempat:</span> <strong>{{ d.meta_surat.tempat || '-' }}</strong></div>
+          <div><span>Acara / Agenda:</span> <strong>{{ d.meta_surat.acara || '-' }}</strong></div>
+        </div>
+
+        <div *ngIf="d.jenis_naskah === 'SURAT_TUGAS'" class="meta-st-detail">
+          <p *ngIf="d.meta_surat.dasar_tugas"><strong>Dasar Tugas:</strong> {{ d.meta_surat.dasar_tugas }}</p>
+          <p *ngIf="d.meta_surat.tanggal_mulai || d.meta_surat.lokasi_tugas">
+            <strong>Pelaksanaan:</strong> {{ d.meta_surat.tanggal_mulai || '-' }} s.d. {{ d.meta_surat.tanggal_selesai || '-' }} &bull;
+            <strong>Lokasi:</strong> {{ d.meta_surat.lokasi_tugas || '-' }}
+          </p>
+          <div *ngIf="d.meta_surat.daftar_pegawai_ditugaskan && d.meta_surat.daftar_pegawai_ditugaskan.length > 0">
+            <strong>Daftar Pegawai Ditugaskan:</strong>
+            <ul class="pegawai-ul">
+              <li *ngFor="let p of d.meta_surat.daftar_pegawai_ditugaskan">
+                {{ p.nama }} &mdash; {{ p.jabatan || '-' }} <span *ngIf="p.nip && p.nip !== '-'">({{ p.nip }})</span>
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="meta-kv-grid" *ngIf="d.jenis_naskah === 'SURAT_BALASAN'">
+          <div><span>No. Surat Rujukan:</span> <strong>{{ d.meta_surat.nomor_surat_rujukan || '-' }}</strong></div>
+          <div><span>Tanggal Rujukan:</span> <strong>{{ d.meta_surat.tanggal_surat_rujukan || '-' }}</strong></div>
+        </div>
+      </div>
+
+      <div class="detail-box">
+        <h4>Isi Naskah Dinas</h4>
+        <p class="isi-full">{{ d.isi_surat }}</p>
+        <div class="tembusan-box" *ngIf="d.tembusan">
+          <strong>Tembusan:</strong>
+          <pre>{{ d.tembusan }}</pre>
+        </div>
+      </div>
+
+      <!-- Riwayat Paraf Append-Only -->
+      <div class="riwayat-card" *ngIf="d.riwayat_paraf && d.riwayat_paraf.length > 0">
+        <h4><mat-icon>history</mat-icon> Jejak Audit Paraf &amp; Revisi (Append-Only Immutable)</h4>
+        <div class="riwayat-step" *ngFor="let r of d.riwayat_paraf">
+          <span class="riwayat-dot" [ngClass]="'dot-' + r.aksi.toLowerCase()"></span>
+          <div class="riwayat-body">
+            <div class="riwayat-top">
+              <div>
+                <strong>{{ getAksiLabel(r.aksi) }}</strong>
+                <span class="versi-mini">v{{ r.versi_revisi }}</span>
+                <span class="actor-inline" *ngIf="r.actor"> &bull; {{ r.actor.name }} ({{ r.actor.role }})</span>
+              </div>
+              <span class="riwayat-time">{{ r.created_at | date:'dd MMM yyyy, HH:mm:ss' }} WIB</span>
+            </div>
+            <p class="riwayat-note" *ngIf="r.catatan">{{ r.catatan }}</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

@@ -319,4 +319,44 @@ export class AuthService {
   get canSignQr(): boolean {
     return !this.isTamu && (this.isSuperAdmin || this.isPimpinan);
   }
+
+  // ==========================================
+  // HAK AKSES MODUL OPSI 1: E-SURAT KELUAR & PARAF BERJENJANG
+  // ==========================================
+
+  // Peran spesifik Ketua Bawaslu (tahap persetujuan final & penomoran surat resmi)
+  get isKetuaBawaslu(): boolean {
+    return this.userRole.toLowerCase().includes('ketua');
+  }
+
+  // Peran spesifik Koordinator Sekretariat / Kasek (tahap paraf tingkat II)
+  get isKoordinatorSekretariat(): boolean {
+    const r = this.userRole.toLowerCase();
+    return r.includes('koordinator sekretariat') || r.includes('koorsek') || r.includes('kasek');
+  }
+
+  // Hak mengakses menu E-Surat Keluar & Paraf (seluruh aparatur internal non-PTPS)
+  get canAccessSuratKeluar(): boolean {
+    return !!this.currentUser() && !this.isSaksiTps;
+  }
+
+  // Hak membuat dan mengubah draft surat keluar (seluruh aparatur internal kecuali Tamu & PTPS)
+  get canCreateSuratKeluar(): boolean {
+    return !this.isTamu && !this.isSaksiTps && !!this.currentUser();
+  }
+
+  // Hak memaraf tingkat I (Kepala Divisi / Kordiv / Kasubag atau Super Admin)
+  get canParafKadiv(): boolean {
+    return !this.isTamu && (this.isKepalaDivisi || this.isSuperAdmin);
+  }
+
+  // Hak memaraf tingkat II (Koordinator Sekretariat atau Super Admin)
+  get canParafKoorsek(): boolean {
+    return !this.isTamu && (this.isKoordinatorSekretariat || this.isSuperAdmin);
+  }
+
+  // Hak persetujuan final, penomoran otomatis, dan penerbitan surat keluar ber-QR (Ketua / Super Admin)
+  get canPublishSuratKeluar(): boolean {
+    return !this.isTamu && (this.isKetuaBawaslu || this.isSuperAdmin);
+  }
 }

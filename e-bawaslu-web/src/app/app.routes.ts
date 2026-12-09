@@ -54,6 +54,10 @@ export const routes: Routes = [
         loadComponent: () => import('./features/dashboard/pages/disposisi-dashboard/disposisi-dashboard.component').then(m => m.DisposisiDashboardComponent)
       },
       {
+        path: 'surat-keluar',
+        loadComponent: () => import('./features/dashboard/pages/surat-keluar-dashboard/surat-keluar-dashboard.component').then(m => m.SuratKeluarDashboardComponent)
+      },
+      {
         path: 'c1',
         loadComponent: () => import('./features/dashboard/pages/c1-dashboard/c1-dashboard.component').then(m => m.C1DashboardComponent)
       },

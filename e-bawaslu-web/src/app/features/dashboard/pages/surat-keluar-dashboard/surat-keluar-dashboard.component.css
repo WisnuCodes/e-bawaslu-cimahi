@@ -1,0 +1,104 @@
+:host { display: block; min-width: 0; }
+.page-header, .header-actions { display: flex; align-items: center; flex-wrap: wrap; }
+.page-header { justify-content: space-between; gap: 14px; }
+.header-actions { gap: 10px; }
+
+.kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin-bottom: 20px; }
+.kpi-card { display: flex; align-items: center; text-align: left; gap: 14px; padding: 16px; background: #fff; border: 1px solid var(--color-border); border-radius: 8px; cursor: pointer; transition: transform 150ms ease, box-shadow 150ms ease, border-color 150ms ease; }
+.kpi-card:hover { transform: translateY(-1px); box-shadow: var(--shadow-md); border-color: #cbd5e1; }
+.kpi-card.kpi-highlight-amber { border-color: #fcd34d; background: #fffbeb; }
+.kpi-card.kpi-highlight-red { border-color: #fca5a5; background: #fef2f2; }
+.kpi-icon { width: 44px; height: 44px; border-radius: 8px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.kpi-blue { background: #eff6ff; color: #1d4ed8; }
+.kpi-amber { background: #fef3c7; color: #b45309; }
+.kpi-red { background: #fee2e2; color: #b91c1c; }
+.kpi-green { background: #dcfce7; color: #15803d; }
+.kpi-info { display: flex; flex-direction: column; min-width: 0; }
+.kpi-value { font-size: 22px; font-weight: 700; line-height: 1.15; color: var(--color-text); }
+.kpi-label { font-size: 12.5px; font-weight: 600; color: #334155; margin-top: 2px; }
+.kpi-hint { font-size: 11px; color: var(--color-text-muted); margin-top: 2px; }
+
+.surat-card { overflow: hidden; }
+.card-body-flush { padding: 0 !important; }
+.tab-bar { display: flex; flex-wrap: wrap; gap: 4px; padding: 12px 16px 0; border-bottom: 1px solid var(--color-border); background: #f8fafc; }
+.tab-btn { display: inline-flex; align-items: center; gap: 7px; padding: 10px 14px; border: none; border-bottom: 2.5px solid transparent; background: transparent; color: var(--color-text-muted); font-size: 13px; font-weight: 600; cursor: pointer; transition: all 150ms ease; }
+.tab-btn:hover { color: var(--color-text); }
+.tab-btn.active { color: var(--color-primary-hover); border-bottom-color: var(--color-primary); background: #fff; border-radius: 6px 6px 0 0; }
+.tab-btn mat-icon { font-size: 18px; width: 18px; height: 18px; }
+.tab-badge { background: var(--color-primary); color: #fff; border-radius: 999px; padding: 1px 7px; font-size: 11px; font-weight: 700; }
+.tab-badge.badge-warn { background: #dc2626; }
+.tab-count { background: #e2e8f0; color: #334155; border-radius: 999px; padding: 1px 7px; font-size: 11px; }
+
+.filter-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 16px 20px; border-bottom: 1px solid var(--color-border); }
+.filter-search { flex: 1; min-width: 240px; }
+.reset-btn { height: 48px !important; }
+.state-center { text-align: center; padding: 40px 20px; color: var(--color-text-muted); display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.empty-icon { font-size: 40px; width: 40px; height: 40px; opacity: .5; }
+
+.draft-list { display: flex; flex-direction: column; }
+.draft-item { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 16px 20px; border-bottom: 1px solid var(--color-border); cursor: pointer; transition: background 150ms ease; }
+.draft-item:hover { background: #f8fafc; }
+.draft-item.is-needs-action { background: #fffbeb; border-left: 4px solid #d97706; }
+.draft-item.is-revisi { background: #fffafa; border-left: 4px solid #dc2626; }
+.draft-item.is-published { border-left: 4px solid #16a34a; }
+
+.item-main { flex: 1; min-width: 0; }
+.item-badges { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 6px; }
+.jenis-chip, .kode-chip, .sifat-chip, .status-chip, .versi-chip, .disposisi-link-chip { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 4px; }
+.sifat-chip mat-icon, .disposisi-link-chip mat-icon { font-size: 13px; width: 13px; height: 13px; }
+.jenis-chip { background: #0f1f2e; color: #fff; }
+.kode-chip { background: #e2e8f0; color: #1e293b; font-family: ui-monospace, monospace; }
+.versi-chip { background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; }
+.disposisi-link-chip { background: #dbeafe; color: #1d4ed8; }
+.sifat-biasa { background: #f1f5f9; color: #475569; }
+.sifat-penting { background: #dbeafe; color: #1d4ed8; }
+.sifat-segera { background: #ffedd5; color: #c2410c; }
+.sifat-rahasia { background: #f3e8ff; color: #7e22ce; }
+.status-draft { background: #e2e8f0; color: #334155; }
+.status-menunggu_paraf_kadiv { background: #fef3c7; color: #92400e; }
+.status-menunggu_paraf_koorsek { background: #e0f2fe; color: #0369a1; }
+.status-menunggu_persetujuan_ketua { background: #ede9fe; color: #5b21b6; }
+.status-perlu_revisi { background: #fee2e2; color: #b91c1c; }
+.status-terbit_terverifikasi { background: #dcfce7; color: #166534; }
+.status-dibatalkan { background: #f1f5f9; color: #64748b; text-decoration: line-through; }
+
+.item-heading { font-size: 14.5px; margin-bottom: 3px; display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
+.nomor-resmi { font-weight: 700; color: #15803d; font-family: ui-monospace, monospace; font-size: 13.5px; }
+.nomor-draft { font-weight: 600; color: #b45309; font-size: 12px; }
+.sep { color: var(--color-text-muted); }
+.perihal-text { font-weight: 600; color: var(--color-text); }
+.item-tujuan { font-size: 13px; color: #475569; margin-bottom: 6px; }
+.revisi-inline-note { display: flex; align-items: flex-start; gap: 6px; padding: 6px 10px; margin: 6px 0; border-radius: 6px; background: #fee2e2; color: #991b1b; font-size: 12px; }
+.revisi-inline-note mat-icon { font-size: 16px; width: 16px; height: 16px; margin-top: 1px; }
+
+.mini-stepper-bar { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.mini-step-pill { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; border: 1px solid #e2e8f0; background: #f8fafc; color: #64748b; }
+.mini-step-pill mat-icon { font-size: 13px; width: 13px; height: 13px; }
+.mini-step-pill.step-completed { background: #dcfce7; border-color: #86efac; color: #166534; }
+.mini-step-pill.step-active { background: #fef3c7; border-color: #fcd34d; color: #92400e; }
+.mini-step-pill.step-revision { background: #fee2e2; border-color: #fca5a5; color: #b91c1c; }
+
+.item-meta-row { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--color-text-muted); }
+.item-meta-row span { display: inline-flex; align-items: center; gap: 4px; }
+.item-meta-row mat-icon { font-size: 15px; width: 15px; height: 15px; }
+.item-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+
+.modal-backdrop { position: fixed; inset: 0; z-index: 1020; background: rgb(15 31 46 / 54%); display: flex; align-items: center; justify-content: center; padding: 20px; }
+.klasifikasi-modal-panel { background: #fff; border: 1px solid var(--color-border); border-radius: 10px; width: 100%; max-width: 660px; max-height: calc(100dvh - 40px); overflow-y: auto; padding: 24px; box-shadow: var(--shadow-lg); }
+.modal-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.modal-title { margin: 0; font-size: 19px; font-weight: 700; }
+.modal-subtitle { margin: 4px 0 0; font-size: 13px; color: var(--color-text-muted); }
+.klasifikasi-add-form { display: flex; flex-direction: column; gap: 10px; padding: 12px; background: #f8fafc; border: 1px solid var(--color-border); border-radius: 8px; margin-bottom: 14px; }
+.two-col { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.full-width { width: 100%; }
+.inline-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.klasifikasi-list { display: flex; flex-direction: column; gap: 8px; max-height: 320px; overflow-y: auto; }
+.klasifikasi-row { display: flex; align-items: flex-start; gap: 10px; padding: 8px 10px; border: 1px solid var(--color-border); border-radius: 6px; }
+.klasifikasi-info { display: flex; flex-direction: column; font-size: 13px; }
+.klasifikasi-info small { font-size: 11.5px; color: var(--color-text-muted); }
+
+@media (max-width: 768px) {
+  .draft-item { flex-direction: column; }
+  .item-actions { width: 100%; justify-content: flex-end; }
+  .two-col { grid-template-columns: 1fr; }
+}
