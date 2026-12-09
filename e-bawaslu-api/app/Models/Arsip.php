@@ -87,4 +87,10 @@ class Arsip extends Model
     {
         return $this->hasMany(QrVerifikasiDokumen::class, 'arsip_id', 'id')->orderBy('created_at', 'desc');
     }
+
+    // Relasi balik ke draft surat keluar sumber jika arsip diterbitkan dari Modul E-Drafting
+    public function suratKeluarDrafts(): HasMany
+    {
+        return $this->hasMany(SuratKeluarDraft::class, 'arsip_id', 'id');
+    }
 }

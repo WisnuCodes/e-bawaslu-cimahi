@@ -119,6 +119,12 @@ class DisposisiSurat extends Model
         return $this->hasMany(RiwayatDisposisi::class, 'disposisi_id', 'id')->orderBy('created_at', 'asc');
     }
 
+    // Relasi ke draft atau surat keluar balasan/tindak lanjut yang terhubung ke disposisi ini
+    public function suratKeluarDrafts(): HasMany
+    {
+        return $this->hasMany(SuratKeluarDraft::class, 'disposisi_id', 'id')->orderBy('created_at', 'desc');
+    }
+
     // Cek apakah disposisi bersifat rahasia (pembatasan akses ketat)
     public function isRahasia(): bool
     {

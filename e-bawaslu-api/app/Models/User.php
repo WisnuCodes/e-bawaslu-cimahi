@@ -201,6 +201,52 @@ class User extends Authenticatable implements JWTSubject
         return !$this->isTamu() && ($this->isSuperAdmin() || $this->isPimpinan());
     }
 
+    // Pengecekan peran spesifik Ketua Bawaslu (tahap persetujuan final & penomoran surat keluar)
+    public function isKetuaBawaslu(): bool
+    {
+        $role = strtolower($this->role ?? '');
+        return str_contains($role, 'ketua');
+    }
+
+    // Pengecekan peran spesifik Koordinator Sekretariat / Kasek (tahap paraf tingkat II)
+    public function isKoordinatorSekretariat(): bool
+    {
+        $role = strtolower($this->role ?? '');
+        return str_contains($role, 'koordinator sekretariat')
+            || str_contains($role, 'koorsek')
+            || str_contains($role, 'kasek');
+    }
+
+    // Hak mengakses menu E-Surat Keluar & Paraf (seluruh aparatur internal non-PTPS)
+    public function canAccessSuratKeluar(): bool
+    {
+        return !$this->isPengawasTps();
+    }
+
+    // Hak membuat/mengubah draft naskah dinas keluar (seluruh aparatur internal kecuali Tamu & PTPS)
+    public function canCreateSuratKeluar(): bool
+    {
+        return !$this->isTamu() && !$this->isPengawasTps();
+    }
+
+    // Hak memaraf tahap I (Kepala Divisi / Kordiv / Kasubag, atau Super Admin)
+    public function canParafKadiv(): bool
+    {
+        return !$this->isTamu() && ($this->isKepalaDivisi() || $this->isSuperAdmin());
+    }
+
+    // Hak memaraf tahap II (Koordinator Sekretariat / Kasek, atau Super Admin)
+    public function canParafKoorsek(): bool
+    {
+        return !$this->isTamu() && ($this->isKoordinatorSekretariat() || $this->isSuperAdmin());
+    }
+
+    // Hak persetujuan final, penomoran otomatis, & penerbitan surat keluar ber-QR (Ketua Bawaslu / Super Admin)
+    public function canPublishSuratKeluar(): bool
+    {
+        return !$this->isTamu() && ($this->isKetuaBawaslu() || $this->isSuperAdmin());
+    }
+
     // Nama tampilan terbaik pengguna (mengutamakan kolom name lalu username)
     public function getDisplayName(): string
     {
