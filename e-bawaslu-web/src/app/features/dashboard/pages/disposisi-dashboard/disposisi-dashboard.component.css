@@ -245,6 +245,11 @@
   gap: 12px;
   margin-bottom: 14px;
 }
+.modal-header button[mat-icon-button] {
+  flex-shrink: 0;
+  position: relative;
+  z-index: 2;
+}
 .modal-title { margin: 0; font-size: 19px; font-weight: 600; }
 .modal-subtitle { margin: 4px 0 0; font-size: 13px; color: var(--color-text-muted); }
 

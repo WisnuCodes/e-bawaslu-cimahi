@@ -262,3 +262,6 @@ body .mat-mdc-dialog-actions { padding: 16px 24px; gap: 8px; border-top: 1px sol
 .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .form-grid > * { min-width: 0; }
 @media (max-width: 600px) { .form-grid { grid-template-columns: 1fr; } }
+
+/* Pastikan overlay Angular Material (mat-select, mat-tooltip, datepicker, snackbar) selalu tampil di atas modal kustom */
+.cdk-overlay-container { z-index: 1200 !important; }
