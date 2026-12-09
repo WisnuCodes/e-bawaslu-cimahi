@@ -11,6 +11,11 @@ import { C1Service, C1Item } from '../../../../core/services/c1/c1.service';
 import { WfhService } from '../../../../core/services/wfh/wfh.service';
 import { AuthService } from '../../../../core/services/auth.service';
 import { MasterDataService } from '../../../../core/services/master-data.service';
+import {
+  DisposisiService,
+  DisposisiInboxSummary,
+  DisposisiMonitoringSummary
+} from '../../../../core/services/disposisi/disposisi.service';
 
 interface PresensiItem {
   presensi_id?: string;
@@ -42,11 +47,13 @@ export class DashboardHomeComponent implements OnInit {
   private c1Service = inject(C1Service);
   private wfhService = inject(WfhService);
   public authService = inject(AuthService);
+  public disposisiService = inject(DisposisiService);
   private masterDataService = inject(MasterDataService);
 
   today: Date = new Date();
   
   totalArsip: number = 0;
+  totalArsipSignedQr: number = 0;
   totalC1: number = 0;
   c1MismatchCount: number = 0;
   totalTpsTarget: number = 15;
@@ -55,6 +62,19 @@ export class DashboardHomeComponent implements OnInit {
   c1PilkadaProgressPercentage: number = 0;
   pendingApprovalWorklog: number = 0;
   presensiTodayStatus: 'Checked In' | 'Checked Out' | 'Belum Presensi' = 'Belum Presensi';
+
+  // Ringkasan E-Disposisi untuk widget Dashboard utama (sinkron dengan peran user)
+  disposisiSummary: DisposisiInboxSummary = {
+    total_inbox: 0,
+    unread_count: 0,
+    read_count: 0,
+    in_progress_count: 0,
+    completed_count: 0,
+    due_soon_count: 0,
+    overdue_count: 0,
+    total_sent: 0
+  };
+  disposisiMonitoring: DisposisiMonitoringSummary | null = null;
 
   private router = inject(Router);
 
@@ -68,15 +88,31 @@ export class DashboardHomeComponent implements OnInit {
   }
 
   loadStats(): void {
-    // 1. Arsip count
+    // 1. Arsip count & jumlah dokumen ber-QR terverifikasi digital
     this.arsipService.getArsip().subscribe({
       next: (res: any) => {
-        this.totalArsip = (res?.data || []).length;
+        const docs = res?.data || [];
+        this.totalArsip = docs.length;
+        this.totalArsipSignedQr = docs.filter((d: any) => Boolean(d.qr_verification_token)).length;
       },
       error: () => {
         this.totalArsip = 0;
+        this.totalArsipSignedQr = 0;
       }
     });
+
+    // 1b. Ringkasan E-Disposisi (sinkronisasi badge unread & statistik tenggat)
+    if (this.authService.canAccessDisposisi) {
+      this.disposisiService.getInbox({ tab: 'inbox' }).subscribe({
+        next: (res) => {
+          if (res?.meta?.summary) {
+            this.disposisiSummary = res.meta.summary;
+          }
+          this.disposisiMonitoring = res?.meta?.monitoring_summary || null;
+        },
+        error: () => {}
+      });
+    }
 
     // 2. C1 count, mismatches & live progress
     this.c1Service.getC1List().subscribe({
@@ -141,5 +177,40 @@ export class DashboardHomeComponent implements OnInit {
         this.pendingApprovalWorklog = 0;
       }
     });
+  }
+
+  // Menentukan apakah widget E-Disposisi menampilkan ringkasan monitoring instansi (Pimpinan/Super Admin) atau inbox pribadi
+  get useMonitoringWidget(): boolean {
+    return (this.authService.isSuperAdmin || this.authService.isPimpinan) && this.disposisiMonitoring !== null;
+  }
+
+  get disposisiWaitingCount(): number {
+    return this.useMonitoringWidget
+      ? (this.disposisiMonitoring?.pending_count || 0)
+      : (this.disposisiService.unreadCount() || this.disposisiSummary.unread_count || 0);
+  }
+
+  get disposisiInProgressCount(): number {
+    return this.useMonitoringWidget
+      ? (this.disposisiMonitoring?.in_progress_count || 0)
+      : (this.disposisiSummary.in_progress_count || 0);
+  }
+
+  get disposisiCompletedCount(): number {
+    return this.useMonitoringWidget
+      ? (this.disposisiMonitoring?.completed_count || 0)
+      : (this.disposisiSummary.completed_count || 0);
+  }
+
+  get disposisiDueSoonCount(): number {
+    return this.useMonitoringWidget
+      ? (this.disposisiMonitoring?.due_soon_count || 0)
+      : (this.disposisiSummary.due_soon_count || 0);
+  }
+
+  get disposisiOverdueCount(): number {
+    return this.useMonitoringWidget
+      ? (this.disposisiMonitoring?.overdue_count || 0)
+      : (this.disposisiSummary.overdue_count || 0);
   }
 }

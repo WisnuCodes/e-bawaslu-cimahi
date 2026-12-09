@@ -20,6 +20,10 @@
   border: 1px solid var(--color-border);
   border-radius: 8px;
 }
+.kpi-card.kpi-due-soon {
+  border-color: #fdba74;
+  background: #fff7ed;
+}
 .kpi-card.kpi-alert {
   border-color: #fca5a5;
   background: #fffafa;
@@ -37,6 +41,7 @@
 .kpi-amber { background: #fef3c7; color: #b45309; }
 .kpi-purple { background: #f3e8ff; color: #6d28d9; }
 .kpi-green { background: #dcfce7; color: #15803d; }
+.kpi-orange { background: #ffedd5; color: #c2410c; }
 .kpi-red { background: #fee2e2; color: #b91c1c; }
 .kpi-info { display: flex; flex-direction: column; }
 .kpi-value { font-size: 22px; font-weight: 700; line-height: 1.15; color: var(--color-text); }
@@ -128,6 +133,9 @@
   background: #fffbeb;
   border-left: 4px solid #d97706;
 }
+.disposisi-item.is-due-soon {
+  border-left: 4px solid #ea580c;
+}
 .disposisi-item.is-overdue {
   border-left: 4px solid #dc2626;
 }
@@ -180,7 +188,7 @@
 }
 
 /* Badges */
-.sifat-chip, .status-chip, .sub-chip, .overdue-chip {
+.sifat-chip, .status-chip, .sub-chip, .due-soon-chip, .overdue-chip {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -190,7 +198,7 @@
   border-radius: 4px;
   text-transform: uppercase;
 }
-.sifat-chip mat-icon, .overdue-chip mat-icon { font-size: 13px; width: 13px; height: 13px; }
+.sifat-chip mat-icon, .due-soon-chip mat-icon, .overdue-chip mat-icon { font-size: 13px; width: 13px; height: 13px; }
 .sifat-biasa { background: #f1f5f9; color: #475569; }
 .sifat-penting { background: #dbeafe; color: #1d4ed8; }
 .sifat-segera { background: #ffedd5; color: #c2410c; }
@@ -203,7 +211,9 @@
 .status-completed { background: #dcfce7; color: #166534; }
 .status-cancelled { background: #fee2e2; color: #991b1b; }
 .sub-chip { background: #e2e8f0; color: #1e293b; }
+.due-soon-chip { background: #ea580c; color: #fff; }
 .overdue-chip { background: #dc2626; color: #fff; }
+.deadline-warning { color: #c2410c !important; font-weight: 600; }
 .deadline-danger { color: #b91c1c !important; font-weight: 600; }
 
 /* Detail Modal */

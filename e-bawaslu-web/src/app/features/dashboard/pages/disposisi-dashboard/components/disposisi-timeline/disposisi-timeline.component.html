@@ -61,7 +61,8 @@
             <span class="tier-badge">{{ d.parent_id ? 'Sub-Disposisi' : 'Disposisi Utama' }} #{{ i + 1 }}</span>
             <span class="sifat-badge" [ngClass]="'sifat-' + d.sifat.toLowerCase()">{{ getSifatLabel(d.sifat) }}</span>
             <span class="status-badge" [ngClass]="'status-' + d.status.toLowerCase()">{{ getStatusLabel(d.status) }}</span>
-            <span class="overdue-badge" *ngIf="d.is_overdue">LEWAT TENGGAT</span>
+            <span class="due-soon-badge" *ngIf="d.is_due_soon && !d.is_overdue">SEGERA JATUH TEMPO (H-1)</span>
+            <span class="overdue-badge" *ngIf="d.is_overdue">TERLAMBAT (OVERDUE)</span>
           </div>
           <span class="chain-date">{{ d.created_at | date:'dd MMM yyyy, HH:mm' }} WIB</span>
         </div>

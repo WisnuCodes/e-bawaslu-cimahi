@@ -67,8 +67,9 @@
       <ng-container matColumnDef="actor">
         <th mat-header-cell *matHeaderCellDef> Pengguna </th>
         <td mat-cell *matCellDef="let log">
-          <div class="audit-actor-name">{{ log.user ? log.user.username : (log.actor_id ? log.actor_id.substring(0, 8) + '...' : 'Sistem') }}</div>
+          <div class="audit-actor-name">{{ getActorDisplay(log) }}</div>
           <small class="audit-actor-role" *ngIf="log.user">{{ log.user.role }}</small>
+          <small class="audit-actor-role" *ngIf="!log.user && (log.action === 'VERIFY_QR_PUBLIC' || log.action === 'TAMPER_CHECK_PDF')">Akses Publik</small>
         </td>
       </ng-container>
 

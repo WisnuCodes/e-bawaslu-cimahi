@@ -38,11 +38,18 @@
       <span class="kpi-label">Selesai Ditindaklanjuti</span>
     </div>
   </div>
+  <div class="kpi-card" [class.kpi-due-soon]="(summary.due_soon_count || 0) > 0">
+    <div class="kpi-icon kpi-orange"><mat-icon>hourglass_top</mat-icon></div>
+    <div class="kpi-info">
+      <span class="kpi-value">{{ summary.due_soon_count || 0 }}</span>
+      <span class="kpi-label">Segera Jatuh Tempo (H-1)</span>
+    </div>
+  </div>
   <div class="kpi-card" [class.kpi-alert]="summary.overdue_count > 0">
     <div class="kpi-icon kpi-red"><mat-icon>warning_amber</mat-icon></div>
     <div class="kpi-info">
       <span class="kpi-value">{{ summary.overdue_count }}</span>
-      <span class="kpi-label">Melewati Tenggat</span>
+      <span class="kpi-label">Terlambat (Overdue)</span>
     </div>
   </div>
 </section>
@@ -102,7 +109,16 @@
         </mat-select>
       </mat-form-field>
 
-      <button type="button" mat-stroked-button class="reset-btn" *ngIf="filterStatus || filterSifat || searchQuery" (click)="resetFilters()">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>Kondisi Tenggat</mat-label>
+        <mat-select [(ngModel)]="filterDeadline" (selectionChange)="loadDisposisi()">
+          <mat-option value="">Semua Tenggat</mat-option>
+          <mat-option value="due_soon">Segera Jatuh Tempo (H-1)</mat-option>
+          <mat-option value="overdue">Terlambat (Overdue)</mat-option>
+        </mat-select>
+      </mat-form-field>
+
+      <button type="button" mat-stroked-button class="reset-btn" *ngIf="filterStatus || filterSifat || filterDeadline || searchQuery" (click)="resetFilters()">
         Reset
       </button>
     </div>
@@ -130,6 +146,7 @@
         class="disposisi-item"
         *ngFor="let item of items"
         [class.is-unread]="item.status === 'PENDING' && activeTab === 'inbox'"
+        [class.is-due-soon]="item.is_due_soon && !item.is_overdue"
         [class.is-overdue]="item.is_overdue"
         (click)="openDetail(item)">
 
@@ -143,8 +160,11 @@
               {{ getStatusLabel(item.status) }}
             </span>
             <span class="sub-chip" *ngIf="item.parent_id">Sub-Disposisi</span>
+            <span class="due-soon-chip" *ngIf="item.is_due_soon && !item.is_overdue">
+              <mat-icon>hourglass_top</mat-icon> Segera Jatuh Tempo (H-1)
+            </span>
             <span class="overdue-chip" *ngIf="item.is_overdue">
-              <mat-icon>schedule</mat-icon> Lewat Tenggat
+              <mat-icon>schedule</mat-icon> Terlambat (Overdue)
             </span>
           </div>
 
@@ -165,7 +185,7 @@
               <mat-icon>arrow_forward</mat-icon>
               Kepada: <strong>{{ item.penerima?.name }}</strong> ({{ item.penerima?.role }})
             </span>
-            <span *ngIf="item.batas_waktu" [class.deadline-danger]="item.is_overdue">
+            <span *ngIf="item.batas_waktu" [class.deadline-danger]="item.is_overdue" [class.deadline-warning]="item.is_due_soon && !item.is_overdue">
               <mat-icon>event</mat-icon>
               Tenggat: {{ item.batas_waktu | date:'dd MMM yyyy, HH:mm' }} WIB
             </span>
@@ -223,7 +243,12 @@
           Status: {{ getStatusLabel(d.status) }}
         </span>
         <span class="sub-chip" *ngIf="d.parent_id">Penerusan Berjenjang</span>
-        <span class="overdue-chip" *ngIf="d.is_overdue">MELEWATI TENGGAT WAKTU</span>
+        <span class="due-soon-chip" *ngIf="d.is_due_soon && !d.is_overdue">
+          <mat-icon>hourglass_top</mat-icon> SEGERA JATUH TEMPO (H-1)
+        </span>
+        <span class="overdue-chip" *ngIf="d.is_overdue">
+          <mat-icon>warning</mat-icon> TERLAMBAT (OVERDUE)
+        </span>
       </div>
 
       <!-- Informasi Pengirim, Penerima & Tenggat -->

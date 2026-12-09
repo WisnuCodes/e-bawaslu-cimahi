@@ -1,6 +1,7 @@
 import { Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { ActivatedRoute } from '@angular/router';
 import { MatCardModule } from '@angular/material/card';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
@@ -42,19 +43,23 @@ import { DisposisiTimelineComponent } from './components/disposisi-timeline/disp
 export class DisposisiDashboardComponent implements OnInit {
   public authService = inject(AuthService);
   public disposisiService = inject(DisposisiService);
+  private route = inject(ActivatedRoute);
   private snackBar = inject(MatSnackBar);
 
   activeTab: 'inbox' | 'sent' | 'monitoring' = 'inbox';
   filterStatus = '';
   filterSifat = '';
+  filterDeadline: '' | 'due_soon' | 'overdue' = '';
   searchQuery = '';
 
   items: DisposisiItem[] = [];
   summary: DisposisiInboxSummary = {
     total_inbox: 0,
     unread_count: 0,
+    read_count: 0,
     in_progress_count: 0,
     completed_count: 0,
+    due_soon_count: 0,
     overdue_count: 0,
     total_sent: 0
   };
@@ -87,6 +92,21 @@ export class DisposisiDashboardComponent implements OnInit {
   timelineDokumenId: string | null = null;
 
   ngOnInit(): void {
+    // Sinkronkan filter awal dari query params apabila dinavigasi dari widget Dashboard
+    const params = this.route.snapshot.queryParamMap;
+    const tabParam = params.get('tab');
+    if (tabParam === 'sent' || (tabParam === 'monitoring' && this.canMonitorAll) || tabParam === 'inbox') {
+      this.activeTab = tabParam;
+    }
+    const statusParam = params.get('status');
+    if (statusParam) this.filterStatus = statusParam.toUpperCase();
+    const sifatParam = params.get('sifat');
+    if (sifatParam) this.filterSifat = sifatParam.toUpperCase();
+    const deadlineParam = params.get('deadline');
+    if (deadlineParam === 'due_soon' || deadlineParam === 'overdue') {
+      this.filterDeadline = deadlineParam;
+    }
+
     this.loadDisposisi();
   }
 
@@ -110,6 +130,7 @@ export class DisposisiDashboardComponent implements OnInit {
       tab: this.activeTab,
       status: this.filterStatus || undefined,
       sifat: this.filterSifat || undefined,
+      deadline: this.filterDeadline || undefined,
       search: this.searchQuery.trim() || undefined
     }).subscribe({
       next: res => {
@@ -130,6 +151,7 @@ export class DisposisiDashboardComponent implements OnInit {
   resetFilters(): void {
     this.filterStatus = '';
     this.filterSifat = '';
+    this.filterDeadline = '';
     this.searchQuery = '';
     this.loadDisposisi();
   }

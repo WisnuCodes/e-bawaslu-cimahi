@@ -95,22 +95,51 @@ export class AuditDashboardComponent implements OnInit {
 
   getActionBadgeColor(action: string): { bg: string; text: string } {
     const act = (action || '').toUpperCase();
-    if (act.includes('POST') || act.includes('CREATE') || act.includes('STORE')) {
+    if (act === 'SIGN_QR_ARSIP' || act === 'COMPLETE_DISPOSISI') {
+      return { bg: '#d1fae5', text: '#065f46' };
+    }
+    if (act === 'VERIFY_QR_PUBLIC' || act === 'TAMPER_CHECK_PDF') {
+      return { bg: '#ede9fe', text: '#5b21b6' };
+    }
+    if (act === 'REMIND_DISPOSISI_DEADLINE') {
+      return { bg: '#ffedd5', text: '#9a3412' };
+    }
+    if (act === 'PRINT_LEMBAR_DISPOSISI' || act === 'READ_DISPOSISI' || act === 'FORWARD_DISPOSISI') {
+      return { bg: '#dbeafe', text: '#1e40af' };
+    }
+    if (act.includes('CANCEL') || act.includes('DELETE') || act.includes('DESTROY')) {
+      return { bg: '#fee2e2', text: '#991b1b' };
+    }
+    if (act.includes('POST') || act.includes('CREATE') || act.includes('STORE') || act.includes('UPLOAD')) {
       return { bg: '#dcfce7', text: '#166534' };
     }
     if (act.includes('PUT') || act.includes('UPDATE') || act.includes('REVISI') || act.includes('APPROVE')) {
       return { bg: '#e0f2fe', text: '#0369a1' };
     }
-    if (act.includes('DELETE') || act.includes('DESTROY')) {
-      return { bg: '#fee2e2', text: '#991b1b' };
-    }
     return { bg: '#f1f5f9', text: '#475569' };
+  }
+
+  getActorDisplay(log: AuditLogItem): string {
+    if (log.user?.username) return log.user.username;
+    const act = (log.action || '').toUpperCase();
+    if (act === 'VERIFY_QR_PUBLIC' || act === 'TAMPER_CHECK_PDF') {
+      return 'Verifikator Publik (Tanpa Login)';
+    }
+    if (act === 'REMIND_DISPOSISI_DEADLINE') {
+      return 'Scheduler Tenggat Disposisi';
+    }
+    return log.actor_id ? log.actor_id.substring(0, 8) + '...' : 'Sistem';
   }
 
   formatTargetData(target: string): string {
     if (!target) return '-';
-    
-    // Convert API paths to human readable text
+
+    // Konversi pengenal entitas Capstone & path API ke teks Bahasa Indonesia yang jelas
+    if (target.startsWith('disposisi:')) return 'Instruksi E-Disposisi (' + target.substring(10, 18) + ')';
+    if (target.startsWith('arsip:')) return 'Dokumen E-Arsip (' + target.substring(6, 14) + ')';
+    if (target.startsWith('qr:')) return 'Token QR Verifikasi (' + target.substring(3, 11) + ')';
+    if (target.includes('api/disposisi')) return 'Modul E-Disposisi Persuratan';
+    if (target.includes('api/verify-doc')) return 'Portal Verifikasi Publik QR';
     if (target.includes('api/wfh/checkin')) return 'Data Presensi Harian';
     if (target.includes('api/wfh/worklogs')) {
       if (target.includes('/approve')) return 'Persetujuan Worklog';
@@ -119,7 +148,7 @@ export class AuditDashboardComponent implements OnInit {
     if (target.includes('api/auth/login')) return 'Sesi Login Sistem';
     if (target.includes('api/auth/logout')) return 'Sesi Logout Sistem';
     if (target.includes('api/users')) return 'Data Pengguna';
-    
+
     return target;
   }
   

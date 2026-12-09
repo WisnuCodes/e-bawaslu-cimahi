@@ -127,7 +127,12 @@
           {{ totalArsip }}
         </div>
         <div class="stat-action">
-          <span class="stat-subtitle">Total Berkas Digital Dinas</span>
+          <span class="stat-subtitle">
+            <span class="sync-status status-good" *ngIf="totalArsipSignedQr > 0">
+              <mat-icon>verified</mat-icon> {{ totalArsipSignedQr }} Ber-QR SHA-256
+            </span>
+            <span *ngIf="totalArsipSignedQr === 0">Total Berkas Digital Dinas</span>
+          </span>
           <a routerLink="/dashboard/arsip" class="stat-link">
             <span>Kelola Arsip</span>
             <mat-icon>chevron_right</mat-icon>
@@ -205,6 +210,66 @@
     </div>
   </section>
 
+  <!-- WIDGET RINGKASAN E-DISPOSISI PERSURATAN BERJENJANG (CAPSTONE) -->
+  <section class="disposisi-widget-section" *ngIf="authService.canAccessDisposisi">
+    <div class="disposisi-widget-header">
+      <div class="disposisi-widget-title-group">
+        <div class="disposisi-widget-icon">
+          <mat-icon>forward_to_inbox</mat-icon>
+        </div>
+        <div>
+          <div class="disposisi-widget-heading-row">
+            <h3>Ringkasan E-Disposisi Persuratan</h3>
+            <span class="disposisi-unread-pill" *ngIf="disposisiService.unreadCount() > 0">
+              {{ disposisiService.unreadCount() }} Belum Dibaca
+            </span>
+          </div>
+          <p class="disposisi-widget-sub">
+            {{ useMonitoringWidget
+              ? 'Pemantauan status seluruh instruksi disposisi lintas divisi (Mode Pimpinan / Super Admin)'
+              : 'Ringkasan status instruksi disposisi masuk yang ditugaskan kepada Anda' }}
+          </p>
+        </div>
+      </div>
+      <a class="progress-link link-red" [routerLink]="['/dashboard/disposisi']" [queryParams]="useMonitoringWidget ? { tab: 'monitoring' } : {}">
+        <span>Buka Inbox E-Disposisi</span>
+        <mat-icon>arrow_forward</mat-icon>
+      </a>
+    </div>
+
+    <div class="disposisi-kpi-row">
+      <a class="disp-mini-card tone-amber" [routerLink]="['/dashboard/disposisi']" [queryParams]="{ tab: useMonitoringWidget ? 'monitoring' : 'inbox', status: 'PENDING' }">
+        <span class="disp-mini-label">Menunggu Dibaca</span>
+        <strong class="disp-mini-value">{{ disposisiWaitingCount }}</strong>
+        <span class="disp-mini-hint">Status PENDING</span>
+      </a>
+
+      <a class="disp-mini-card tone-purple" [routerLink]="['/dashboard/disposisi']" [queryParams]="{ tab: useMonitoringWidget ? 'monitoring' : 'inbox', status: 'IN_PROGRESS' }">
+        <span class="disp-mini-label">Sedang Diproses</span>
+        <strong class="disp-mini-value">{{ disposisiInProgressCount }}</strong>
+        <span class="disp-mini-hint">Status IN_PROGRESS</span>
+      </a>
+
+      <a class="disp-mini-card tone-green" [routerLink]="['/dashboard/disposisi']" [queryParams]="{ tab: useMonitoringWidget ? 'monitoring' : 'inbox', status: 'COMPLETED' }">
+        <span class="disp-mini-label">Selesai</span>
+        <strong class="disp-mini-value">{{ disposisiCompletedCount }}</strong>
+        <span class="disp-mini-hint">Tindak lanjut tuntas</span>
+      </a>
+
+      <a class="disp-mini-card tone-orange" [class.has-warning]="disposisiDueSoonCount > 0" [routerLink]="['/dashboard/disposisi']" [queryParams]="{ tab: useMonitoringWidget ? 'monitoring' : 'inbox', deadline: 'due_soon' }">
+        <span class="disp-mini-label">Segera Jatuh Tempo</span>
+        <strong class="disp-mini-value">{{ disposisiDueSoonCount }}</strong>
+        <span class="disp-mini-hint">Tenggat &le; 24 jam (H-1)</span>
+      </a>
+
+      <a class="disp-mini-card tone-red" [class.has-danger]="disposisiOverdueCount > 0" [routerLink]="['/dashboard/disposisi']" [queryParams]="{ tab: useMonitoringWidget ? 'monitoring' : 'inbox', deadline: 'overdue' }">
+        <span class="disp-mini-label">Terlambat (Overdue)</span>
+        <strong class="disp-mini-value">{{ disposisiOverdueCount }}</strong>
+        <span class="disp-mini-hint">Melewati batas waktu</span>
+      </a>
+    </div>
+  </section>
+
   <!-- AKSI CEPAT LAYANAN BAWASLU -->
   <section class="quick-actions-section">
     <div class="section-header">
@@ -231,8 +296,22 @@
           <mat-icon>drive_folder_upload</mat-icon>
         </div>
         <div class="action-tile-content">
-          <span class="action-tile-title">Unggah E-Arsip Digital</span>
-          <span class="action-tile-desc">Pengelolaan naskah dinas & repositori berkas</span>
+          <span class="action-tile-title">Unggah E-Arsip &amp; QR Sign</span>
+          <span class="action-tile-desc">Pengelolaan naskah dinas &amp; pengesahan QR SHA-256</span>
+        </div>
+      </a>
+
+      <!-- E-Disposisi -->
+      <a routerLink="/dashboard/disposisi" class="action-tile" *ngIf="authService.canAccessDisposisi">
+        <div class="action-tile-icon icon-amber">
+          <mat-icon>forward_to_inbox</mat-icon>
+        </div>
+        <div class="action-tile-content">
+          <span class="action-tile-title">
+            E-Disposisi Surat Masuk
+            <span class="tile-unread-badge" *ngIf="disposisiService.unreadCount() > 0">{{ disposisiService.unreadCount() }}</span>
+          </span>
+          <span class="action-tile-desc">Instruksi berjenjang, tindak lanjut &amp; lembar PDF</span>
         </div>
       </a>
 

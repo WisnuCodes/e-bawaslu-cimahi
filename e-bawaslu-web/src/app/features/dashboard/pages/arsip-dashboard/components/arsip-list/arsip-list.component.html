@@ -125,10 +125,23 @@
               mat-icon-button
               color="accent"
               *ngIf="isSuratMasuk(doc)"
-              matTooltip="Timeline & Lembar Disposisi"
-              aria-label="Timeline dan Lembar Disposisi"
+              matTooltip="Timeline & Riwayat Disposisi"
+              aria-label="Timeline dan Riwayat Disposisi"
               (click)="openDisposisiTimeline(doc)">
               <mat-icon>timeline</mat-icon>
+            </button>
+
+            <!-- Cetak Langsung PDF Lembar Disposisi Resmi (Jika Surat Masuk Sudah Memiliki Disposisi) -->
+            <button
+              mat-icon-button
+              class="btn-lembar-print"
+              *ngIf="isSuratMasuk(doc) && (doc.disposisi_count || 0) > 0"
+              matTooltip="Cetak Lembar Disposisi Resmi (PDF)"
+              aria-label="Cetak Lembar Disposisi Resmi PDF"
+              [disabled]="isPrintingLembar[doc.id]"
+              (click)="printLembarDisposisi(doc)">
+              <mat-icon *ngIf="!isPrintingLembar[doc.id]">print</mat-icon>
+              <mat-progress-spinner *ngIf="isPrintingLembar[doc.id]" diameter="18" mode="indeterminate"></mat-progress-spinner>
             </button>
 
             <!-- Unduh PDF Terverifikasi QR-Code (Asli SHA-256 untuk Distribusi & Tamper Check) -->
@@ -142,6 +155,17 @@
               (click)="downloadSignedPdf(doc)">
               <mat-icon *ngIf="!isDownloadingSigned[doc.id]">verified_user</mat-icon>
               <mat-progress-spinner *ngIf="isDownloadingSigned[doc.id]" diameter="18" mode="indeterminate"></mat-progress-spinner>
+            </button>
+
+            <!-- Salin Tautan Verifikasi Publik QR-Code -->
+            <button
+              mat-icon-button
+              class="btn-qr-copy"
+              *ngIf="doc.qr_verification_token"
+              matTooltip="Salin Link Verifikasi Publik QR"
+              aria-label="Salin Link Verifikasi Publik QR"
+              (click)="copyPublicVerifyLink(doc.qr_verification_token)">
+              <mat-icon>link</mat-icon>
             </button>
 
             <!-- Generate QR Sign & Stamp PDF (Khusus Pimpinan / Super Admin untuk Surat Keluar, SK, Nota Dinas) -->
@@ -213,14 +237,14 @@
         <ng-container matColumnDef="user">
           <th mat-header-cell *matHeaderCellDef> User (Nama & Email) </th>
           <td mat-cell *matCellDef="let log">
-            <div class="document-title" >{{ log.user?.username || 'Unknown User' }}</div>
-            <small class="document-meta" >{{ log.user?.email || '-' }}</small>
+            <div class="document-title" >{{ getLogActorLabel(log) }}</div>
+            <small class="document-meta" >{{ log.user?.email || (log.ip_address ? 'IP: ' + log.ip_address : '-') }}</small>
           </td>
         </ng-container>
 
         <ng-container matColumnDef="role">
           <th mat-header-cell *matHeaderCellDef> Role </th>
-          <td mat-cell *matCellDef="let log"> {{ log.user?.role || '-' }} </td>
+          <td mat-cell *matCellDef="let log"> {{ log.user?.role || (log.action === 'VERIFY_QR_PUBLIC' || log.action === 'TAMPER_CHECK_PDF' ? 'Publik' : 'Sistem') }} </td>
         </ng-container>
 
         <ng-container matColumnDef="keterangan">
@@ -512,6 +536,9 @@
       </div>
 
       <div class="modal-actions">
+        <button type="button" mat-stroked-button (click)="copyPublicVerifyLink(res.qr_verification_token)">
+          <mat-icon>content_copy</mat-icon> Salin Link Verifikasi
+        </button>
         <button type="button" mat-stroked-button (click)="openPublicVerifyPage(res.qr_verification_token)">
           <mat-icon>open_in_new</mat-icon> Buka Portal Verifikasi Publik
         </button>

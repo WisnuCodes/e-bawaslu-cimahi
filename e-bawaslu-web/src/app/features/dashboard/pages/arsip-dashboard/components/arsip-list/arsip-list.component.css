@@ -69,8 +69,10 @@
 .mini-verified-badge mat-icon { font-size: 13px; width: 13px; height: 13px; }
 .mini-verified-badge:hover { background: #bbf7d0; }
 
+.btn-lembar-print { color: #1d4ed8 !important; }
 .btn-qr-sign { color: #0f766e !important; }
 .btn-qr-download { color: #15803d !important; }
+.btn-qr-copy { color: #4f46e5 !important; }
 
 .qr-sign-modal-panel { max-width: 640px; }
 .qr-title-icon { vertical-align: middle; margin-right: 6px; color: #0f766e; }

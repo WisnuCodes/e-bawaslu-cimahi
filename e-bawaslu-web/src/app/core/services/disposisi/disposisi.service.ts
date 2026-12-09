@@ -5,6 +5,7 @@ import { ApiService } from '../api.service';
 
 export type SifatDisposisi = 'BIASA' | 'PENTING' | 'SEGERA' | 'SANGAT_SEGERA' | 'RAHASIA';
 export type StatusDisposisi = 'PENDING' | 'READ' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
+export type DeadlineStatus = 'NONE' | 'ON_TRACK' | 'DUE_SOON' | 'OVERDUE';
 
 export interface DisposisiUserSummary {
   user_id: string;
@@ -52,6 +53,10 @@ export interface DisposisiItem {
   status: StatusDisposisi;
   batas_waktu: string | null;
   is_overdue: boolean;
+  is_due_soon?: boolean;
+  deadline_status?: DeadlineStatus;
+  reminder_h1_sent_at?: string | null;
+  reminder_overdue_sent_at?: string | null;
   laporan_tindak_lanjut: string | null;
   file_bukti_url: string | null;
   has_bukti: boolean;
@@ -87,10 +92,23 @@ export interface DisposisiItem {
 export interface DisposisiInboxSummary {
   total_inbox: number;
   unread_count: number;
+  read_count?: number;
   in_progress_count: number;
   completed_count: number;
+  due_soon_count?: number;
   overdue_count: number;
   total_sent: number;
+}
+
+export interface DisposisiMonitoringSummary {
+  total_all: number;
+  pending_count: number;
+  read_count: number;
+  in_progress_count: number;
+  completed_count: number;
+  cancelled_count: number;
+  due_soon_count: number;
+  overdue_count: number;
 }
 
 export interface DisposisiInboxResponse {
@@ -100,6 +118,7 @@ export interface DisposisiInboxResponse {
     tab: string;
     unread_count: number;
     summary: DisposisiInboxSummary;
+    monitoring_summary?: DisposisiMonitoringSummary | null;
   };
 }
 
@@ -148,17 +167,19 @@ export class DisposisiService {
     return this.api.get<{ success: boolean; data: PenerimaDisposisi[] }>('/disposisi/penerima');
   }
 
-  // Mengambil daftar disposisi (tab: inbox | sent | monitoring) beserta filter status/sifat/pencarian
+  // Mengambil daftar disposisi (tab: inbox | sent | monitoring) beserta filter status/sifat/tenggat/pencarian
   getInbox(options?: {
     tab?: 'inbox' | 'sent' | 'monitoring';
     status?: string;
     sifat?: string;
+    deadline?: '' | 'due_soon' | 'overdue';
     search?: string;
   }): Observable<DisposisiInboxResponse> {
     let params = new HttpParams();
     if (options?.tab) params = params.set('tab', options.tab);
     if (options?.status) params = params.set('status', options.status);
     if (options?.sifat) params = params.set('sifat', options.sifat);
+    if (options?.deadline) params = params.set('deadline', options.deadline);
     if (options?.search) params = params.set('search', options.search);
 
     return this.api.get<DisposisiInboxResponse>('/disposisi/inbox', params).pipe(
@@ -168,6 +189,11 @@ export class DisposisiService {
         }
       })
     );
+  }
+
+  // Mereset badge unread (dipanggil saat logout agar tidak tersisa untuk sesi akun berikutnya)
+  resetUnreadCount(): void {
+    this.unreadCount.set(0);
   }
 
   // Menyegarkan angka badge belum dibaca di sidebar secara ringan
@@ -184,7 +210,9 @@ export class DisposisiService {
 
   // Mengambil detail disposisi (otomatis menandai READ saat pertama kali dibuka oleh penerima)
   getDetail(id: string): Observable<{ success: boolean; data: DisposisiItem }> {
-    return this.api.get<{ success: boolean; data: DisposisiItem }>(`/disposisi/${id}`);
+    return this.api.get<{ success: boolean; data: DisposisiItem }>(`/disposisi/${id}`).pipe(
+      tap(() => this.refreshUnreadCount())
+    );
   }
 
   // Mengambil rantai disposisi dan lini masa kronologis untuk satu dokumen Surat Masuk
@@ -194,27 +222,37 @@ export class DisposisiService {
 
   // Membuat disposisi baru atau meneruskan sub-disposisi berjenjang
   createDisposisi(payload: CreateDisposisiPayload): Observable<{ success: boolean; message: string; data: DisposisiItem; meta?: any }> {
-    return this.api.post<{ success: boolean; message: string; data: DisposisiItem; meta?: any }>('/disposisi', payload);
+    return this.api.post<{ success: boolean; message: string; data: DisposisiItem; meta?: any }>('/disposisi', payload).pipe(
+      tap(() => this.refreshUnreadCount())
+    );
   }
 
   // Meneruskan sub-disposisi dari sebuah disposisi induk
   forwardDisposisi(parentId: string, payload: Omit<CreateDisposisiPayload, 'arsip_id' | 'parent_id'>): Observable<{ success: boolean; message: string; data: DisposisiItem; meta?: any }> {
-    return this.api.post<{ success: boolean; message: string; data: DisposisiItem; meta?: any }>(`/disposisi/${parentId}/teruskan`, payload);
+    return this.api.post<{ success: boolean; message: string; data: DisposisiItem; meta?: any }>(`/disposisi/${parentId}/teruskan`, payload).pipe(
+      tap(() => this.refreshUnreadCount())
+    );
   }
 
   // Menandai disposisi sebagai sudah dibaca secara eksplisit
   markRead(id: string): Observable<{ success: boolean; message: string; data: DisposisiItem }> {
-    return this.api.patch<{ success: boolean; message: string; data: DisposisiItem }>(`/disposisi/${id}/read`, {});
+    return this.api.patch<{ success: boolean; message: string; data: DisposisiItem }>(`/disposisi/${id}/read`, {}).pipe(
+      tap(() => this.refreshUnreadCount())
+    );
   }
 
   // Memperbarui status menjadi IN_PROGRESS atau COMPLETED (dengan upload bukti via FormData)
   updateStatus(id: string, formData: FormData): Observable<{ success: boolean; message: string; data: DisposisiItem }> {
-    return this.api.post<{ success: boolean; message: string; data: DisposisiItem }>(`/disposisi/${id}/status`, formData);
+    return this.api.post<{ success: boolean; message: string; data: DisposisiItem }>(`/disposisi/${id}/status`, formData).pipe(
+      tap(() => this.refreshUnreadCount())
+    );
   }
 
   // Membatalkan instruksi disposisi beserta alasan wajib
   cancelDisposisi(id: string, alasan: string): Observable<{ success: boolean; message: string; data: DisposisiItem }> {
-    return this.api.patch<{ success: boolean; message: string; data: DisposisiItem }>(`/disposisi/${id}/cancel`, { alasan });
+    return this.api.patch<{ success: boolean; message: string; data: DisposisiItem }>(`/disposisi/${id}/cancel`, { alasan }).pipe(
+      tap(() => this.refreshUnreadCount())
+    );
   }
 
   // Mengunduh berkas bukti tindak lanjut disposisi

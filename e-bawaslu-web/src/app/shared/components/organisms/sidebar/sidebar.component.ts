@@ -77,6 +77,8 @@ export class SidebarComponent implements OnInit {
   }
 
   onLogout() {
+    // Reset badge unread disposisi agar tidak terbawa pada sesi pengguna berikutnya
+    this.disposisiService.resetUnreadCount();
     this.authService.logout().subscribe({
       next: () => this.router.navigate(['/auth/login']),
       error: () => {

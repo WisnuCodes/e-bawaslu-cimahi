@@ -15,6 +15,7 @@ import { MatPaginatorModule, MatPaginator } from '@angular/material/paginator';
 import { ArsipFacade } from '../../arsip.facade';
 import { ArsipItem } from '../../../../../../core/services/arsip/arsip.service';
 import { DigitalSignService, SignQrResponseData } from '../../../../../../core/services/digital-sign/digital-sign.service';
+import { DisposisiService } from '../../../../../../core/services/disposisi/disposisi.service';
 import { FilePreviewComponent } from '../../../../../../shared/components/molecules/file-preview/file-preview.component';
 import { DisposisiModalComponent, DisposisiTargetDokumen } from '../../../disposisi-dashboard/components/disposisi-modal/disposisi-modal.component';
 import { DisposisiTimelineComponent } from '../../../disposisi-dashboard/components/disposisi-timeline/disposisi-timeline.component';
@@ -49,6 +50,7 @@ import { debounceTime, distinctUntilChanged } from 'rxjs/operators';
 export class ArsipListComponent implements OnInit, OnDestroy {
   public facade = inject(ArsipFacade);
   private digitalSignService = inject(DigitalSignService);
+  private disposisiService = inject(DisposisiService);
 
   @ViewChild(MatPaginator) paginator!: MatPaginator;
   @ViewChild('revisiFileInput') revisiFileInput!: ElementRef<HTMLInputElement>;
@@ -75,6 +77,7 @@ export class ArsipListComponent implements OnInit, OnDestroy {
   signQrResult: SignQrResponseData | null = null;
   signQrError = '';
   isDownloadingSigned: { [id: string]: boolean } = {};
+  isPrintingLembar: { [id: string]: boolean } = {};
 
   private searchSubject = new Subject<string>();
   private searchSubscription?: Subscription;
@@ -345,5 +348,79 @@ export class ArsipListComponent implements OnInit, OnDestroy {
   openPublicVerifyPage(token: string | null | undefined): void {
     if (!token) return;
     window.open(`/verify-doc/${encodeURIComponent(token)}`, '_blank', 'noopener');
+  }
+
+  // Menyalin tautan halaman Portal Publik Verifikasi Dokumen ke papan klip (clipboard)
+  copyPublicVerifyLink(token: string | null | undefined): void {
+    if (!token) return;
+    const url = `${window.location.origin}/verify-doc/${encodeURIComponent(token)}`;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url).then(() => {
+        this.facade.showNotification('Tautan verifikasi publik QR-Code berhasil disalin!', 'success');
+      }).catch(() => {
+        this.fallbackCopyText(url);
+      });
+    } else {
+      this.fallbackCopyText(url);
+    }
+  }
+
+  private fallbackCopyText(text: string): void {
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.style.position = 'fixed';
+    textarea.style.opacity = '0';
+    document.body.appendChild(textarea);
+    textarea.select();
+    try {
+      document.execCommand('copy');
+      this.facade.showNotification('Tautan verifikasi publik QR-Code berhasil disalin!', 'success');
+    } catch {
+      this.facade.showNotification('Gagal menyalin tautan otomatis. Silakan salin manual dari Portal Verifikasi.', 'error');
+    } finally {
+      document.body.removeChild(textarea);
+    }
+  }
+
+  // Mencetak langsung PDF Lembar Disposisi Resmi Bawaslu dari baris dokumen Surat Masuk
+  printLembarDisposisi(doc: ArsipItem): void {
+    if (this.isPrintingLembar[doc.id]) return;
+    this.isPrintingLembar[doc.id] = true;
+
+    this.disposisiService.downloadLembarPdfByDokumen(doc.id).subscribe({
+      next: blob => {
+        this.isPrintingLembar[doc.id] = false;
+        const pdfBlob = new Blob([blob], { type: 'application/pdf' });
+        const url = window.URL.createObjectURL(pdfBlob);
+        const a = document.createElement('a');
+        const safeNo = (doc.no_surat || doc.id).replace(/[^A-Za-z0-9_-]/g, '_');
+        a.href = url;
+        a.download = `Lembar_Disposisi_${safeNo}.pdf`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => window.URL.revokeObjectURL(url), 5000);
+        if (this.facade.canViewLogs()) {
+          this.facade.loadLogs();
+        }
+      },
+      error: err => {
+        this.isPrintingLembar[doc.id] = false;
+        this.facade.showNotification(err.error?.message || 'Gagal mencetak Lembar Disposisi PDF.', 'error');
+      }
+    });
+  }
+
+  // Menampilkan label aktor yang ramah dibaca pada tabel Log Aktivitas E-Arsip
+  getLogActorLabel(log: any): string {
+    if (log?.user?.username) return log.user.username;
+    const action = (log?.action || '').toUpperCase();
+    if (action === 'VERIFY_QR_PUBLIC' || action === 'TAMPER_CHECK_PDF') {
+      return 'Verifikator Publik (Tanpa Login)';
+    }
+    if (action === 'REMIND_DISPOSISI_DEADLINE') {
+      return 'Scheduler Pengingat Tenggat';
+    }
+    return 'Sistem Bawaslu';
   }
 }

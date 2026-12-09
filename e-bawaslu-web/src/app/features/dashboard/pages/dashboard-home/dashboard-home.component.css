@@ -441,6 +441,147 @@
   height: 15px;
 }
 
+/* ── E-Disposisi Summary Widget (Capstone) ────────────────────── */
+.disposisi-widget-section {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 18px 22px;
+  margin-bottom: 24px;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+}
+
+.disposisi-widget-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.disposisi-widget-title-group {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.disposisi-widget-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 8px;
+  background: #fee2e2;
+  color: var(--color-primary, #e71925);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.disposisi-widget-heading-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.disposisi-widget-heading-row h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.disposisi-unread-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--color-primary, #e71925);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.disposisi-widget-sub {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: #64748b;
+}
+
+.disposisi-kpi-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(155px, 1fr));
+  gap: 12px;
+}
+
+.disp-mini-card {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  text-decoration: none;
+  color: inherit;
+  transition: transform 150ms ease, box-shadow 150ms ease, border-color 150ms ease;
+}
+
+.disp-mini-card:hover {
+  transform: translateY(-1px);
+  background: #ffffff;
+  box-shadow: 0 4px 10px rgba(15, 23, 42, 0.06);
+}
+
+.disp-mini-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #475569;
+}
+
+.disp-mini-value {
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.disp-mini-hint {
+  font-size: 11px;
+  color: #94a3b8;
+}
+
+.disp-mini-card.tone-amber { border-left: 3px solid #d97706; }
+.disp-mini-card.tone-amber .disp-mini-value { color: #b45309; }
+
+.disp-mini-card.tone-purple { border-left: 3px solid #7c3aed; }
+.disp-mini-card.tone-purple .disp-mini-value { color: #6d28d9; }
+
+.disp-mini-card.tone-green { border-left: 3px solid #16a34a; }
+.disp-mini-card.tone-green .disp-mini-value { color: #15803d; }
+
+.disp-mini-card.tone-orange { border-left: 3px solid #ea580c; }
+.disp-mini-card.tone-orange .disp-mini-value { color: #c2410c; }
+.disp-mini-card.tone-orange.has-warning { background: #fff7ed; border-color: #fdba74; }
+
+.disp-mini-card.tone-red { border-left: 3px solid #dc2626; }
+.disp-mini-card.tone-red .disp-mini-value { color: #b91c1c; }
+.disp-mini-card.tone-red.has-danger { background: #fef2f2; border-color: #fca5a5; }
+
+.tile-unread-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--color-primary, #e71925);
+  color: #ffffff;
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
 /* ── Quick Actions Section ───────────────────────────────────── */
 .quick-actions-section {
   background: #ffffff;
