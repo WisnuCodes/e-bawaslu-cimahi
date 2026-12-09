@@ -6,11 +6,13 @@ use App\Models\Arsip;
 use App\Models\AuditLog;
 use App\Models\DisposisiSurat;
 use App\Models\RiwayatDisposisi;
+use App\Models\SuratKeluarDraft;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
@@ -335,12 +337,17 @@ class DisposisiService
     {
         $tab = strtolower((string) ($filters['tab'] ?? 'inbox'));
 
-        $query = DisposisiSurat::with([
+        $withRelations = [
             'arsip.divisi',
             'pengirim.divisi',
             'penerima.divisi',
             'parent.pengirim',
-        ])->withCount('children');
+        ];
+        if (Schema::hasTable('surat_keluar_draft')) {
+            $withRelations[] = 'suratKeluarDrafts.arsip';
+        }
+
+        $query = DisposisiSurat::with($withRelations)->withCount('children');
 
         if ($tab === 'sent') {
             $query->where('pengirim_id', $user->user_id);
@@ -453,14 +460,19 @@ class DisposisiService
      */
     public function getDetailAndMarkRead(User $user, string $disposisiId, string $ip): array
     {
-        $disposisi = DisposisiSurat::with([
+        $detailRelations = [
             'arsip.divisi',
             'pengirim.divisi',
             'penerima.divisi',
             'parent.pengirim',
             'children.penerima.divisi',
             'riwayat.actor.divisi',
-        ])->findOrFail($disposisiId);
+        ];
+        if (Schema::hasTable('surat_keluar_draft')) {
+            $detailRelations[] = 'suratKeluarDrafts.arsip';
+        }
+
+        $disposisi = DisposisiSurat::with($detailRelations)->findOrFail($disposisiId);
 
         if (!$this->canViewDisposisi($user, $disposisi)) {
             throw new AccessDeniedHttpException(
@@ -522,14 +534,19 @@ class DisposisiService
             ]);
         });
 
-        $disposisi->refresh()->load([
+        $refreshRelations = [
             'arsip.divisi',
             'pengirim.divisi',
             'penerima.divisi',
             'parent.pengirim',
             'children.penerima.divisi',
             'riwayat.actor.divisi',
-        ]);
+        ];
+        if (Schema::hasTable('surat_keluar_draft')) {
+            $refreshRelations[] = 'suratKeluarDrafts.arsip';
+        }
+
+        $disposisi->refresh()->load($refreshRelations);
 
         $this->afterStatusChangedHooks(
             $user,
@@ -573,10 +590,25 @@ class DisposisiService
         $statusLama = $disposisi->status;
         $now = Carbon::now();
 
-        // Simpan file bukti tindak lanjut jika disertakan (wajib saat COMPLETED)
+        // Simpan file bukti tindak lanjut jika disertakan, atau tautkan berkas PDF resmi dari surat balasan terbit
         $fileBuktiPath = $disposisi->file_bukti_url;
         if ($fileBukti) {
             $fileBuktiPath = $fileBukti->store('disposisi/bukti', 'public');
+        } elseif (!empty($data['surat_keluar_draft_id']) && Schema::hasTable('surat_keluar_draft')) {
+            $draftBalasan = SuratKeluarDraft::where('draft_id', $data['surat_keluar_draft_id'])
+                ->where('disposisi_id', $disposisi->id)
+                ->first();
+            if (
+                !$draftBalasan
+                || !$draftBalasan->isPublished()
+                || !$draftBalasan->signed_file_path
+                || !Storage::disk('public')->exists($draftBalasan->signed_file_path)
+            ) {
+                throw new UnprocessableEntityHttpException(
+                    'Surat balasan yang dipilih belum terbit/terverifikasi QR-Code atau tidak tertaut ke disposisi ini.'
+                );
+            }
+            $fileBuktiPath = $draftBalasan->signed_file_path;
         }
 
         DB::transaction(function () use ($user, $disposisi, $statusLama, $statusBaru, $data, $fileBuktiPath, $now) {
@@ -620,14 +652,19 @@ class DisposisiService
             ]);
         });
 
-        $disposisi->refresh()->load([
+        $refreshRelations = [
             'arsip.divisi',
             'pengirim.divisi',
             'penerima.divisi',
             'parent.pengirim',
             'children.penerima.divisi',
             'riwayat.actor.divisi',
-        ]);
+        ];
+        if (Schema::hasTable('surat_keluar_draft')) {
+            $refreshRelations[] = 'suratKeluarDrafts.arsip';
+        }
+
+        $disposisi->refresh()->load($refreshRelations);
 
         $auditAction = $statusBaru === DisposisiSurat::STATUS_COMPLETED
             ? 'COMPLETE_DISPOSISI'
@@ -911,6 +948,21 @@ class DisposisiService
                 'sifat' => $d->parent->sifat,
                 'pengirim_nama' => $d->parent->pengirim?->getDisplayName(),
             ] : null,
+            'surat_balasan' => $d->relationLoaded('suratKeluarDrafts')
+                ? $d->suratKeluarDrafts->map(fn (SuratKeluarDraft $sk) => [
+                    'draft_id' => $sk->draft_id,
+                    'jenis_naskah' => $sk->jenis_naskah,
+                    'jenis_naskah_label' => $sk->getJenisNaskahLabel(),
+                    'perihal' => $sk->perihal,
+                    'status' => $sk->status,
+                    'versi_revisi' => $sk->versi_revisi,
+                    'nomor_surat_resmi' => $sk->nomor_surat_resmi,
+                    'arsip_id' => $sk->arsip_id,
+                    'qr_verification_token' => $sk->arsip?->qr_verification_token,
+                    'published_at' => $sk->published_at?->toIso8601String(),
+                    'created_at' => $sk->created_at?->toIso8601String(),
+                ])->values()->all()
+                : [],
         ];
 
         if ($includeRiwayat && $d->relationLoaded('riwayat')) {

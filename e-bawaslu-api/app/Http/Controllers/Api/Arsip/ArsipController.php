@@ -367,6 +367,15 @@ class ArsipController extends Controller
                 'SIGN_QR_ARSIP',
                 'VERIFY_QR_PUBLIC',
                 'TAMPER_CHECK_PDF',
+                'CREATE_KLASIFIKASI_SURAT',
+                'CREATE_SURAT_DRAFT',
+                'UPDATE_SURAT_DRAFT',
+                'AJUKAN_PARAF_SURAT',
+                'PARAF_SURAT_KADIV',
+                'PARAF_SURAT_KOORSEK',
+                'REVISI_SURAT_DRAFT',
+                'PUBLISH_SURAT_KELUAR',
+                'CANCEL_SURAT_DRAFT',
             ])
             ->orderBy('timestamp', 'desc')
             ->limit(100)

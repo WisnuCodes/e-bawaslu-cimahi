@@ -41,8 +41,9 @@ class UpdateDisposisiStatusRequest extends FormRequest
                 'max:5000',
             ],
             'keterangan' => ['nullable', 'string', 'max:1000'],
+            'surat_keluar_draft_id' => ['nullable', 'uuid'],
             'file_bukti' => [
-                $isCompleting ? 'required' : 'nullable',
+                $isCompleting ? 'required_without:surat_keluar_draft_id' : 'nullable',
                 'file',
                 'mimes:pdf,jpg,jpeg,png',
                 'max:5120', // Maksimal 5 MB
@@ -63,6 +64,7 @@ class UpdateDisposisiStatusRequest extends FormRequest
             'laporan_tindak_lanjut.required' => 'Laporan tindak lanjut wajib diisi saat menyelesaikan disposisi.',
             'laporan_tindak_lanjut.min' => 'Laporan tindak lanjut minimal 10 karakter agar informatif untuk audit.',
             'file_bukti.required' => 'Berkas bukti tindak lanjut (PDF/JPG/PNG) wajib diunggah saat menyelesaikan disposisi.',
+            'file_bukti.required_without' => 'Berkas bukti tindak lanjut (PDF/JPG/PNG) wajib diunggah atau pilih surat balasan resmi yang telah terbit.',
             'file_bukti.mimes' => 'Format file bukti tindak lanjut hanya mendukung PDF, JPG, JPEG, atau PNG.',
             'file_bukti.max' => 'Ukuran file bukti tindak lanjut maksimal 5 MB.',
         ];

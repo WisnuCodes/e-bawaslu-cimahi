@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\WFH\WorklogController;
 use App\Http\Controllers\Api\Arsip\ArsipController;
 use App\Http\Controllers\Api\DigitalSignController;
 use App\Http\Controllers\Api\Disposisi\DisposisiController;
+use App\Http\Controllers\Api\SuratKeluar\SuratKeluarController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\MasterDataController;
 use App\Http\Controllers\Api\C1\C1Controller;
@@ -108,6 +109,26 @@ Route::middleware('auth:api')->group(function () {
         Route::post('/{id}/status', [DisposisiController::class, 'updateStatus']); // Dukungan multipart upload bukti
         Route::patch('/{id}/cancel', [DisposisiController::class, 'cancel']);
         Route::get('/{id}/bukti', [DisposisiController::class, 'downloadBukti']);
+    });
+
+    // Modul E-Drafting, Penomoran Surat Otomatis (Perbawaslu 11/2020), & Paraf Berjenjang (Opsi 1)
+    Route::prefix('surat-keluar')->group(function () {
+        Route::get('/klasifikasi', [SuratKeluarController::class, 'klasifikasi']);
+        Route::post('/klasifikasi', [SuratKeluarController::class, 'storeKlasifikasi']);
+        Route::get('/reviewers', [SuratKeluarController::class, 'reviewers']);
+        Route::get('/summary', [SuratKeluarController::class, 'summary']);
+        Route::get('/preview-nomor', [SuratKeluarController::class, 'previewNomor']);
+        Route::get('/', [SuratKeluarController::class, 'index']);
+        Route::post('/', [SuratKeluarController::class, 'store']);
+        Route::get('/{id}', [SuratKeluarController::class, 'show']);
+        Route::put('/{id}', [SuratKeluarController::class, 'update']);
+        Route::post('/{id}/ajukan', [SuratKeluarController::class, 'ajukan']);
+        Route::post('/{id}/paraf', [SuratKeluarController::class, 'paraf']);
+        Route::post('/{id}/revisi', [SuratKeluarController::class, 'revisi']);
+        Route::post('/{id}/terbitkan', [SuratKeluarController::class, 'terbitkan']);
+        Route::post('/{id}/batalkan', [SuratKeluarController::class, 'batalkan']);
+        Route::get('/{id}/preview-pdf', [SuratKeluarController::class, 'previewPdf']);
+        Route::get('/{id}/download-signed', [SuratKeluarController::class, 'downloadSigned']);
     });
 
     // C1 (P2H) Module Routes
