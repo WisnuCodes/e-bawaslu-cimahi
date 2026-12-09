@@ -464,6 +464,8 @@
   display: flex;
   align-items: center;
   gap: 12px;
+  flex: 1 1 280px;
+  min-width: 0;
 }
 
 .disposisi-widget-icon {

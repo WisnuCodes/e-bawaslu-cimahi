@@ -65,6 +65,7 @@ export class SuratKeluarDetailModalComponent implements OnChanges, OnDestroy {
   selectedReviewerId = '';
   kadivOptions: ReviewerOption[] = [];
   publishNomorPreview: PreviewNomorData | null = null;
+  isLoadingPublishPreview = false;
   isExecutingAction = false;
   isDownloadingSigned = false;
 
@@ -100,6 +101,10 @@ export class SuratKeluarDetailModalComponent implements OnChanges, OnDestroy {
       next: res => {
         this.draft = res.data;
         this.isLoadingDetail = false;
+        // Muat awal estimasi nomor surat otomatis khusus Ketua/Super Admin agar tampil instan saat konfirmasi terbit
+        if (this.draft?.permissions?.can_terbitkan) {
+          this.fetchPublishNomorPreview(this.draft);
+        }
       },
       error: err => {
         this.isLoadingDetail = false;
@@ -183,18 +188,26 @@ export class SuratKeluarDetailModalComponent implements OnChanges, OnDestroy {
       });
     }
 
-    if (mode === 'terbitkan' && this.draft) {
-      this.suratKeluarService.previewNomor(
-        this.draft.klasifikasi_id,
-        this.draft.jenis_naskah,
-        this.draft.tanggal_surat
-      ).subscribe({
-        next: res => {
-          this.publishNomorPreview = res.data;
-        },
-        error: () => {}
-      });
+    if (mode === 'terbitkan' && this.draft && !this.publishNomorPreview) {
+      this.fetchPublishNomorPreview(this.draft);
     }
+  }
+
+  private fetchPublishNomorPreview(d: SuratKeluarDraftItem): void {
+    this.isLoadingPublishPreview = true;
+    this.suratKeluarService.previewNomor(
+      d.klasifikasi_id,
+      d.jenis_naskah,
+      d.tanggal_surat
+    ).subscribe({
+      next: res => {
+        this.publishNomorPreview = res.data;
+        this.isLoadingPublishPreview = false;
+      },
+      error: () => {
+        this.isLoadingPublishPreview = false;
+      }
+    });
   }
 
   submitAjukan(): void {

@@ -198,9 +198,10 @@
         <p class="inline-desc">
           Sistem akan membangkitkan <strong>Nomor Surat Otomatis Perbawaslu 11/2020</strong> secara atomik, mencetak PDF berkop resmi, mengarsipkannya ke E-Arsip (terkunci), dan membubuhkan segel QR-Code <code>SHA-256</code>.
         </p>
-        <div class="publish-preview-pill" *ngIf="publishNomorPreview">
+        <div class="publish-preview-pill" *ngIf="publishNomorPreview || isLoadingPublishPreview">
           <mat-icon>confirmation_number</mat-icon>
-          <span>Estimasi Nomor Resmi: <strong>{{ publishNomorPreview.estimasi_nomor }}</strong></span>
+          <span *ngIf="publishNomorPreview">Estimasi Nomor Resmi: <strong>{{ publishNomorPreview.estimasi_nomor }}</strong></span>
+          <span *ngIf="!publishNomorPreview && isLoadingPublishPreview">Menghitung estimasi nomor surat resmi...</span>
         </div>
         <mat-form-field appearance="outline" subscriptSizing="dynamic" class="full-width">
           <mat-label>Catatan Pengesahan Ketua (Opsional)</mat-label>

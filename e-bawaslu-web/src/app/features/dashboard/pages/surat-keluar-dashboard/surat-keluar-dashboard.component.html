@@ -87,8 +87,8 @@
 
     <div class="filter-bar">
       <mat-form-field appearance="outline" subscriptSizing="dynamic" class="filter-search">
-        <mat-label>Cari perihal, tujuan, nomor surat, atau kode klasifikasi</mat-label>
-        <input matInput [(ngModel)]="searchQuery" (keyup.enter)="loadDrafts()" placeholder="Ketik kata kunci lalu tekan Enter...">
+        <mat-label>Cari perihal, tujuan, atau nomor surat</mat-label>
+        <input matInput [(ngModel)]="searchQuery" (keyup.enter)="loadDrafts()" placeholder="Ketik kata kunci lalu Enter...">
         <button mat-icon-button matSuffix type="button" aria-label="Cari" (click)="loadDrafts()">
           <mat-icon>search</mat-icon>
         </button>
