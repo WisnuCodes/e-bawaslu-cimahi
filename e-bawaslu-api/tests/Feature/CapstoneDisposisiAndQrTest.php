@@ -174,7 +174,7 @@ class CapstoneDisposisiAndQrTest extends TestCase
 
         $suratMasuk = $this->createArsipPdf('Surat Masuk', '001/SM/BAWASLU-CMH/2026', 'Undangan Rapat Koordinasi Datin');
 
-        // 1. Pimpinan (Ketua) membuat disposisi awal kepada Kordiv PP Datin
+        // 1. Pimpinan (Ketua) membuat disposisi awal kepada Kordiv PP Datin (uji konversi UTC Z -> WIB tanpa geser -7 jam)
         $this->actingAs($this->ketua, 'api');
         $resCreate = $this->postJson('/api/disposisi', [
             'arsip_id' => $suratMasuk->id,
@@ -182,11 +182,15 @@ class CapstoneDisposisiAndQrTest extends TestCase
             'instruksi' => 'Mohon telaah surat undangan dan tugaskan staf untuk menghadiri rapat.',
             'catatan_pimpinan' => 'Laporkan notulensi maksimal H+1.',
             'sifat' => 'SEGERA',
-            'batas_waktu' => now()->addDays(2)->toIso8601String(),
+            'batas_waktu' => '2026-12-11T10:00:00.000Z', // Setara 2026-12-11 17:00 WIB
         ])->assertCreated();
 
         $disposisiUtamaId = $resCreate->json('data.id');
         $this->assertEquals('PENDING', $resCreate->json('data.status'));
+        $this->assertEquals(
+            '2026-12-11 17:00',
+            \Carbon\Carbon::parse($resCreate->json('data.batas_waktu'))->timezone('Asia/Jakarta')->format('Y-m-d H:i')
+        );
         $this->assertFalse($resCreate->json('meta.whatsapp_notified'));
         Http::assertSentCount(1);
 

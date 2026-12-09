@@ -137,7 +137,9 @@ class DisposisiService
         if ($parent && $parent->isRahasia()) {
             $sifat = DisposisiSurat::SIFAT_RAHASIA;
         }
-        $batasWaktu = !empty($data['batas_waktu']) ? Carbon::parse($data['batas_waktu']) : null;
+        $batasWaktu = !empty($data['batas_waktu'])
+            ? Carbon::parse($data['batas_waktu'])->timezone((string) config('app.timezone', 'Asia/Jakarta'))
+            : null;
 
         // Eksekusi transaksi atomik: simpan disposisi + catat riwayat append-only
         $disposisi = DB::transaction(function () use ($actor, $arsip, $parent, $isSubDisposisi, $penerima, $data, $sifat, $batasWaktu, $now) {

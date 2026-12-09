@@ -40,7 +40,7 @@ class CapstoneDemoSeeder extends Seeder
             'superadmin@cimahi.bawaslu.go.id' => ['wa' => '081290000001', 'name' => 'Super Admin IT Bawaslu'],
             'ketua@cimahi.bawaslu.go.id' => ['wa' => '081290000002', 'name' => 'Fathir Rizka Latif, S.H.'],
             'kasek@cimahi.bawaslu.go.id' => ['wa' => '081290000003', 'name' => 'Seta Dewa Nugroho, S.STP., M.Si.'],
-            'zaenal.ghazali@cimahi.bawaslu.go.id' => ['wa' => '081290000004', 'name' => 'Zaenal Ginan (Kordiv PP Datin)'],
+            'zaenal.ghazali@cimahi.bawaslu.go.id' => ['wa' => '081290000004', 'name' => 'Zaenal Ginan, S.Pd.I., M.I.Pol.'],
             'jusapuandy@cimahi.bawaslu.go.id' => ['wa' => '081290000005', 'name' => 'Jusapuandy, S.I.P.'],
             'jauhari@cimahi.bawaslu.go.id' => ['wa' => '081290000006', 'name' => 'Jauhari, S.Kom., M.M.'],
             'nugraha.wahyu@cimahi.bawaslu.go.id' => ['wa' => '081290000007', 'name' => 'Nugraha Wahyu Wardhana, S.H.'],
