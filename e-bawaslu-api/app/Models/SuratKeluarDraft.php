@@ -137,6 +137,12 @@ class SuratKeluarDraft extends Model
         return $this->hasMany(RiwayatParafSurat::class, 'draft_id', 'draft_id')->orderBy('created_at', 'asc');
     }
 
+    // Relasi ke agenda rapat hasil konversi 1-klik dari Surat Undangan (Opsi 4)
+    public function agendaRapats(): HasMany
+    {
+        return $this->hasMany(AgendaRapat::class, 'surat_undangan_id', 'draft_id')->orderBy('tanggal_rapat', 'desc');
+    }
+
     // Cek apakah draft bersifat rahasia (memerlukan proteksi akses anti-IDOR ketat)
     public function isRahasia(): bool
     {

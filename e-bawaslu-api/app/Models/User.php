@@ -247,6 +247,18 @@ class User extends Authenticatable implements JWTSubject
         return !$this->isTamu() && ($this->isKetuaBawaslu() || $this->isSuperAdmin());
     }
 
+    // Hak mengakses menu Agenda Rapat, Daftar Hadir, & E-Notulensi (seluruh aparatur internal non-PTPS)
+    public function canAccessRapat(): bool
+    {
+        return !$this->isPengawasTps();
+    }
+
+    // Hak membuat dan mengelola agenda rapat baru (seluruh aparatur internal kecuali Tamu & PTPS)
+    public function canCreateRapat(): bool
+    {
+        return !$this->isTamu() && !$this->isPengawasTps();
+    }
+
     // Nama tampilan terbaik pengguna (mengutamakan kolom name lalu username)
     public function getDisplayName(): string
     {

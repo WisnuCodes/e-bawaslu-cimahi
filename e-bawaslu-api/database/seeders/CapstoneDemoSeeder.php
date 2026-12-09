@@ -2,17 +2,22 @@
 
 namespace Database\Seeders;
 
+use App\Models\AgendaRapat;
 use App\Models\Arsip;
 use App\Models\AuditLog;
 use App\Models\DisposisiSurat;
 use App\Models\KodeKlasifikasiSurat;
 use App\Models\NomorSuratCounter;
+use App\Models\NotulensiRapat;
+use App\Models\PesertaRapat;
 use App\Models\QrVerifikasiDokumen;
+use App\Models\RapatActionItem;
 use App\Models\RiwayatDisposisi;
 use App\Models\RiwayatParafSurat;
 use App\Models\SuratKeluarDraft;
 use App\Models\User;
 use App\Services\NaskahDinasPdfService;
+use App\Services\NotulensiPdfService;
 use App\Services\WatermarkService;
 use Carbon\Carbon;
 use Illuminate\Database\Seeder;
@@ -34,6 +39,10 @@ class CapstoneDemoSeeder extends Seeder
     public const DEMO_SIGNED_QR_TOKEN = '11111111-2222-4333-8444-555555555551';
     // Token verifikasi publik deterministik untuk Surat Balasan hasil E-Drafting & Paraf Berjenjang
     public const DEMO_SURAT_KELUAR_QR_TOKEN = '11111111-2222-4333-8444-555555555552';
+    // Token verifikasi publik deterministik untuk Surat Undangan terbit Opsi 1 (siap konversi 1-klik ke Rapat)
+    public const DEMO_UNDANGAN_QR_TOKEN = '11111111-2222-4333-8444-555555555553';
+    // Token verifikasi publik deterministik untuk Notulensi Rapat Resmi terverifikasi QR SHA-256 (Opsi 4)
+    public const DEMO_NOTULENSI_QR_TOKEN = '11111111-2222-4333-8444-555555555554';
 
     public function run(): void
     {
@@ -411,11 +420,23 @@ class CapstoneDemoSeeder extends Seeder
             $this->seedDemoSuratKeluar($now, $sm1);
         }
 
+        // 10. Seed Modul Opsi 4: Agenda Rapat, Daftar Hadir, E-Notulensi QR SHA-256, & Action Item Tracker
+        if (
+            Schema::hasTable('agenda_rapat')
+            && Schema::hasTable('peserta_rapat')
+            && Schema::hasTable('notulensi_rapat')
+            && Schema::hasTable('rapat_action_items')
+        ) {
+            $this->seedDemoRapatNotulensi($now, $sm1);
+        }
+
         if ($this->command) {
-            $this->command->info('CapstoneDemoSeeder selesai (idempotent) — data demo E-Disposisi, E-Surat Keluar & QR Verifikasi SHA-256 siap digunakan!');
+            $this->command->info('CapstoneDemoSeeder selesai (idempotent) — data demo E-Disposisi, E-Surat Keluar, Agenda Rapat & QR Verifikasi SHA-256 siap digunakan!');
             $this->command->line(' -> Token QR Demo Publik (Arsip)        : ' . self::DEMO_SIGNED_QR_TOKEN);
             $this->command->line(' -> Token QR Demo Publik (E-Drafting)   : ' . self::DEMO_SURAT_KELUAR_QR_TOKEN);
-            $this->command->line(' -> URL Verifikasi Publik               : ' . rtrim((string) config('app.frontend_url', 'http://localhost:4200'), '/') . '/verify-doc/' . self::DEMO_SURAT_KELUAR_QR_TOKEN);
+            $this->command->line(' -> Token QR Demo Publik (Undangan)     : ' . self::DEMO_UNDANGAN_QR_TOKEN);
+            $this->command->line(' -> Token QR Demo Publik (E-Notulensi)  : ' . self::DEMO_NOTULENSI_QR_TOKEN);
+            $this->command->line(' -> URL Verifikasi Publik (Notulensi)   : ' . rtrim((string) config('app.frontend_url', 'http://localhost:4200'), '/') . '/verify-doc/' . self::DEMO_NOTULENSI_QR_TOKEN);
         }
     }
 
@@ -714,6 +735,465 @@ class CapstoneDemoSeeder extends Seeder
                 $publishedAt
             );
         }
+
+        // Demo 5: Surat Undangan TERBIT_TERVERIFIKASI (siap terhubung / dikonversi 1-klik ke Modul Agenda Rapat Opsi 4)
+        $demoNomorUndangan = '002/TI.00.00/K.JB-24/12/2026';
+        if (!SuratKeluarDraft::where('nomor_surat_resmi', $demoNomorUndangan)->exists()) {
+            $tUndBase = $now->copy()->subDays(2);
+            $undPublishedAt = $now->copy()->subHours(16);
+            $qrTokenUnd = self::DEMO_UNDANGAN_QR_TOKEN;
+            $rawRelUnd = 'arsip/surat-keluar/demo_002_TI_undangan_raw.pdf';
+            $signedRelUnd = 'arsip/signed/demo_002_TI_undangan_signed.pdf';
+            $perihalUndTerbit = 'Undangan Rapat Koordinasi Evaluasi Sistem Pelaporan Digital e-Office Bawaslu Kota Cimahi';
+
+            $draftUndTerbit = SuratKeluarDraft::create([
+                'draft_id' => (string) Str::uuid(),
+                'disposisi_id' => null,
+                'klasifikasi_id' => $klTi->id,
+                'divisi_id' => $stafDatin->divisi_id,
+                'pembuat_id' => $stafDatin->user_id,
+                'jenis_naskah' => SuratKeluarDraft::JENIS_SURAT_UNDANGAN,
+                'sifat' => SuratKeluarDraft::SIFAT_PENTING,
+                'tujuan_penerima' => 'Seluruh Komisioner, Koordinator Sekretariat, dan Staf Divisi Bawaslu Kota Cimahi',
+                'alamat_tujuan' => 'Kantor Bawaslu Kota Cimahi, Jl. Babakan No. 37',
+                'perihal' => $perihalUndTerbit,
+                'lampiran' => '1 (satu) berkas agenda rapat',
+                'tanggal_surat' => $undPublishedAt->toDateString(),
+                'isi_surat' => "Sehubungan dengan evaluasi implementasi tata naskah dinas elektronik dan integrasi verifikasi QR-Code SHA-256 pada Bawaslu e-Office Kota Cimahi, kami mengundang Bapak/Ibu untuk menghadiri rapat koordinasi teknis bersama perwakilan KPU Kota Cimahi.\n\nAtas kehadiran dan partisipasi Bapak/Ibu tepat waktu, kami ucapkan terima kasih.",
+                'tembusan' => "1. Ketua Bawaslu Kota Cimahi\n2. Arsip Sekretariat Bawaslu Kota Cimahi",
+                'meta_surat' => [
+                    'hari_tanggal' => $now->copy()->addDays(2)->toDateString(),
+                    'waktu_mulai' => '09:30',
+                    'waktu_selesai' => '12:00',
+                    'tempat' => 'Ruang Rapat Pleno Lt. 2 Kantor Bawaslu Kota Cimahi',
+                    'acara' => 'Evaluasi Implementasi e-Office, Integrasi E-Disposisi, dan Persiapan Sinkronisasi Data Pengawasan',
+                ],
+                'status' => SuratKeluarDraft::STATUS_TERBIT_TERVERIFIKASI,
+                'versi_revisi' => 1,
+                'current_reviewer_id' => null,
+                'nomor_surat_resmi' => $demoNomorUndangan,
+                'published_at' => $undPublishedAt,
+                'created_at' => $tUndBase,
+                'updated_at' => $undPublishedAt,
+            ]);
+
+            $this->insertRiwayatParaf($draftUndTerbit->draft_id, $stafDatin->user_id, RiwayatParafSurat::AKSI_BUAT_DRAFT, null, SuratKeluarDraft::STATUS_DRAFT, 1, 'Draft surat undangan rapat koordinasi dibuat.', $tUndBase);
+            $this->insertRiwayatParaf($draftUndTerbit->draft_id, $stafDatin->user_id, RiwayatParafSurat::AKSI_AJUKAN_PARAF, SuratKeluarDraft::STATUS_DRAFT, SuratKeluarDraft::STATUS_MENUNGGU_PARAF_KADIV, 1, 'Diajukan untuk paraf Kordiv PP Datin.', $tUndBase->copy()->addMinutes(30));
+            $this->insertRiwayatParaf($draftUndTerbit->draft_id, $kordivDatin->user_id, RiwayatParafSurat::AKSI_PARAF_KADIV, SuratKeluarDraft::STATUS_MENUNGGU_PARAF_KADIV, SuratKeluarDraft::STATUS_MENUNGGU_PARAF_KOORSEK, 1, 'Disetujui Kordiv PP Datin.', $tUndBase->copy()->addHours(2));
+            $this->insertRiwayatParaf($draftUndTerbit->draft_id, $koorsek->user_id, RiwayatParafSurat::AKSI_PARAF_KOORSEK, SuratKeluarDraft::STATUS_MENUNGGU_PARAF_KOORSEK, SuratKeluarDraft::STATUS_MENUNGGU_PERSETUJUAN_KETUA, 1, 'Format surat undangan sesuai Perbawaslu 11/2020.', $tUndBase->copy()->addHours(5));
+            $this->insertRiwayatParaf($draftUndTerbit->draft_id, $ketua->user_id, RiwayatParafSurat::AKSI_SETUJUI_TERBITKAN, SuratKeluarDraft::STATUS_MENUNGGU_PERSETUJUAN_KETUA, SuratKeluarDraft::STATUS_TERBIT_TERVERIFIKASI, 1, "Disetujui & diterbitkan resmi nomor {$demoNomorUndangan}.", $undPublishedAt);
+
+            $draftUndTerbit->load(['klasifikasi', 'divisi', 'pembuat', 'riwayatParaf.actor']);
+            $rawPdfUnd = app(NaskahDinasPdfService::class)->renderOfficialPdf($draftUndTerbit, $demoNomorUndangan, $ketua, $undPublishedAt);
+            Storage::disk('public')->put($rawRelUnd, $rawPdfUnd);
+
+            $arsipUnd = Arsip::where('no_surat', $demoNomorUndangan)->first();
+            if (!$arsipUnd) {
+                $arsipUndPayload = [
+                    'id' => (string) Str::uuid(),
+                    'divisi_id' => $stafDatin->divisi_id,
+                    'created_by' => $stafDatin->user_id,
+                    'no_surat' => $demoNomorUndangan,
+                    'tgl_surat' => $undPublishedAt->toDateString(),
+                    'perihal' => $perihalUndTerbit,
+                    'kategori' => 'Surat Keluar',
+                    'klasifikasi' => 'Penting',
+                    'file_path' => $rawRelUnd,
+                    'version' => 'v1.0',
+                    'is_locked' => true,
+                    'is_deleted' => false,
+                    'created_at' => $undPublishedAt,
+                ];
+                if (Schema::hasColumn('arsip_dokumen', 'pengirim')) {
+                    $arsipUndPayload['pengirim'] = 'Bawaslu Kota Cimahi';
+                }
+                $arsipUnd = Arsip::create($arsipUndPayload);
+            }
+
+            $frontendBase = rtrim((string) config('app.frontend_url', 'http://localhost:4200'), '/');
+            $verifyUrlUnd = $frontendBase . '/verify-doc/' . $qrTokenUnd;
+            $signedAtWibUnd = $undPublishedAt->copy()->timezone('Asia/Jakarta')->format('d/m/Y H:i:s') . ' WIB';
+
+            $stampUnd = app(WatermarkService::class)->applyCryptographicQrStamp(
+                Storage::disk('public')->path($rawRelUnd),
+                $verifyUrlUnd,
+                [
+                    'no_surat' => $demoNomorUndangan,
+                    'kategori' => 'Surat Keluar',
+                    'signed_by_name' => $ketua->getDisplayName(),
+                    'signed_by_role' => $ketua->role,
+                    'signed_at_wib' => $signedAtWibUnd,
+                    'token' => $qrTokenUnd,
+                ]
+            );
+            Storage::disk('public')->put($signedRelUnd, $stampUnd['pdf_binary']);
+
+            $arsipUnd->update([
+                'file_path' => $rawRelUnd,
+                'document_hash' => $stampUnd['document_hash'],
+                'qr_verification_token' => $qrTokenUnd,
+                'signed_at' => $undPublishedAt,
+                'signed_by_id' => $ketua->user_id,
+                'signed_file_url' => $signedRelUnd,
+                'is_locked' => true,
+            ]);
+
+            QrVerifikasiDokumen::updateOrCreate(
+                ['qr_verification_token' => $qrTokenUnd],
+                [
+                    'id' => (string) Str::uuid(),
+                    'arsip_id' => $arsipUnd->id,
+                    'jenis_dokumen' => 'Surat Keluar',
+                    'document_hash' => $stampUnd['document_hash'],
+                    'signed_file_path' => $signedRelUnd,
+                    'signed_by_id' => $ketua->user_id,
+                    'signed_at' => $undPublishedAt,
+                    'verified_count' => 0,
+                    'is_active' => true,
+                    'metadata' => [
+                        'no_surat' => $demoNomorUndangan,
+                        'perihal' => $perihalUndTerbit,
+                        'tgl_surat' => $undPublishedAt->toDateString(),
+                        'kategori' => 'Surat Keluar',
+                        'klasifikasi' => 'Penting',
+                        'pengirim' => 'Bawaslu Kota Cimahi',
+                        'divisi' => 'Divisi Penanganan Pelanggaran & Data Informasi',
+                    ],
+                ]
+            );
+
+            $draftUndTerbit->update([
+                'arsip_id' => $arsipUnd->id,
+                'signed_file_path' => $signedRelUnd,
+            ]);
+
+            // Sinkronkan counter penomoran tahun 2026 agar surat dinas berikutnya mulai dari 003
+            $counterUnd = NomorSuratCounter::where('tahun', 2026)
+                ->where('jenis_naskah', 'SURAT_DINAS')
+                ->first();
+            if ($counterUnd && $counterUnd->last_number < 2) {
+                $counterUnd->update(['last_number' => 2]);
+            }
+        }
+    }
+
+    /**
+     * Men-seed 3 agenda rapat realistis Bawaslu Kota Cimahi secara idempotent (Modul Opsi 4):
+     * 1) Rapat TERJADWAL tertaut ke Surat Undangan Opsi 1 (peserta internal + eksternal).
+     * 2) Rapat BERLANGSUNG dengan peserta hadir, draft notulensi, dan action items.
+     * 3) Rapat SELESAI tertaut ke Disposisi dengan Notulensi FINAL_TERVERIFIKASI (+ Auto-QR SHA-256).
+     */
+    protected function seedDemoRapatNotulensi(Carbon $now, Arsip $sm1): void
+    {
+        $ketua = User::where('email', 'ketua@cimahi.bawaslu.go.id')->first();
+        $koorsek = User::where('email', 'kasek@cimahi.bawaslu.go.id')->first();
+        $kordivDatin = User::where('email', 'zaenal.ghazali@cimahi.bawaslu.go.id')->first();
+        $kordivHps = User::where('email', 'jusapuandy@cimahi.bawaslu.go.id')->first();
+        $stafDatin = User::where('email', 'jauhari@cimahi.bawaslu.go.id')->first();
+        $stafHps = User::where('email', 'nugraha.wahyu@cimahi.bawaslu.go.id')->first();
+
+        if (!$ketua || !$koorsek || !$kordivDatin || !$stafDatin) {
+            return;
+        }
+
+        // 1. Rapat TERJADWAL tertaut ke Surat Undangan terbit Opsi 1 (peserta internal + eksternal)
+        $judulRapat1 = 'Rapat Koordinasi Evaluasi Sistem Pelaporan Digital e-Office Bawaslu Kota Cimahi';
+        if (!AgendaRapat::where('judul_rapat', $judulRapat1)->exists()) {
+            $undanganTerbit = SuratKeluarDraft::where('jenis_naskah', SuratKeluarDraft::JENIS_SURAT_UNDANGAN)
+                ->where('status', SuratKeluarDraft::STATUS_TERBIT_TERVERIFIKASI)
+                ->first();
+
+            $rapat1 = AgendaRapat::create([
+                'rapat_id' => (string) Str::uuid(),
+                'disposisi_id' => null,
+                'surat_undangan_id' => $undanganTerbit?->draft_id,
+                'divisi_id' => $stafDatin->divisi_id,
+                'pembuat_id' => $stafDatin->user_id,
+                'pimpinan_rapat_id' => $ketua->user_id,
+                'notulis_id' => $stafDatin->user_id,
+                'judul_rapat' => $judulRapat1,
+                'nomor_undangan' => $undanganTerbit?->nomor_surat_resmi ?? '002/TI.00.00/K.JB-24/12/2026',
+                'kategori_rapat' => AgendaRapat::KATEGORI_KOORDINASI_INTERNAL,
+                'sifat' => AgendaRapat::SIFAT_PENTING,
+                'tanggal_rapat' => $now->copy()->addDays(2)->toDateString(),
+                'waktu_mulai' => '09:30',
+                'waktu_selesai' => '12:00',
+                'lokasi' => 'Ruang Rapat Pleno Lt. 2 Kantor Bawaslu Kota Cimahi',
+                'tautan_daring' => 'https://meet.google.com/bawaslu-cimahi-rakor',
+                'agenda_pembahasan' => "1. Evaluasi alur E-Disposisi & E-Surat Keluar Paraf Berjenjang.\n2. Uji coba verifikasi publik QR-Code SHA-256.\n3. Sinkronisasi jadwal pengawasan tahapan bersama mitra eksternal.",
+                'status' => AgendaRapat::STATUS_TERJADWAL,
+            ]);
+
+            $this->seedPesertaInternal($rapat1->rapat_id, $ketua, PesertaRapat::PERAN_PIMPINAN, PesertaRapat::STATUS_BELUM_KONFIRMASI);
+            $this->seedPesertaInternal($rapat1->rapat_id, $koorsek, PesertaRapat::PERAN_PESERTA, PesertaRapat::STATUS_BELUM_KONFIRMASI);
+            $this->seedPesertaInternal($rapat1->rapat_id, $kordivDatin, PesertaRapat::PERAN_PESERTA, PesertaRapat::STATUS_BELUM_KONFIRMASI);
+            $this->seedPesertaInternal($rapat1->rapat_id, $stafDatin, PesertaRapat::PERAN_NOTULIS, PesertaRapat::STATUS_HADIR, $now);
+
+            // Peserta eksternal dari KPU Kota Cimahi
+            PesertaRapat::create([
+                'id' => (string) Str::uuid(),
+                'rapat_id' => $rapat1->rapat_id,
+                'user_id' => null,
+                'nama_eksternal' => 'Drs. Hendra Kusuma, M.Si.',
+                'instansi_eksternal' => 'KPU Kota Cimahi',
+                'jabatan_peserta' => 'Kepala Divisi Perencanaan Data dan Informasi',
+                'peran_rapat' => PesertaRapat::PERAN_NARASUMBER,
+                'status_kehadiran' => PesertaRapat::STATUS_BELUM_KONFIRMASI,
+            ]);
+        }
+
+        // 2. Rapat BERLANGSUNG (notulensi masih DRAFT) dengan peserta hadir & action items aktif
+        $judulRapat2 = 'Rapat Pleno Mingguan Evaluasi Pengawasan Pemutakhiran Data Pemilih';
+        if (!AgendaRapat::where('judul_rapat', $judulRapat2)->exists()) {
+            $rapat2 = AgendaRapat::create([
+                'rapat_id' => (string) Str::uuid(),
+                'disposisi_id' => null,
+                'surat_undangan_id' => null,
+                'divisi_id' => $ketua->divisi_id,
+                'pembuat_id' => $kordivDatin->user_id,
+                'pimpinan_rapat_id' => $ketua->user_id,
+                'notulis_id' => $stafDatin->user_id,
+                'judul_rapat' => $judulRapat2,
+                'nomor_undangan' => 'UND-PLENO/014/BAWASLU-CMH/2026',
+                'kategori_rapat' => AgendaRapat::KATEGORI_PLENO,
+                'sifat' => AgendaRapat::SIFAT_SEGERA,
+                'tanggal_rapat' => $now->toDateString(),
+                'waktu_mulai' => '13:30',
+                'waktu_selesai' => '15:30',
+                'lokasi' => 'Ruang Rapat Pleno Utama Bawaslu Kota Cimahi',
+                'tautan_daring' => null,
+                'agenda_pembahasan' => "1. Laporan progres uji petik data pemilih di 3 kecamatan.\n2. Pemetaan potensi kerawanan administrasi pemutakhiran data.\n3. Pembagian tugas tindak lanjut ke masing-masing divisi.",
+                'status' => AgendaRapat::STATUS_BERLANGSUNG,
+            ]);
+
+            $this->seedPesertaInternal($rapat2->rapat_id, $ketua, PesertaRapat::PERAN_PIMPINAN, PesertaRapat::STATUS_HADIR, $now->copy()->subMinutes(45));
+            $this->seedPesertaInternal($rapat2->rapat_id, $koorsek, PesertaRapat::PERAN_PESERTA, PesertaRapat::STATUS_HADIR, $now->copy()->subMinutes(40));
+            $this->seedPesertaInternal($rapat2->rapat_id, $kordivDatin, PesertaRapat::PERAN_PESERTA, PesertaRapat::STATUS_HADIR, $now->copy()->subMinutes(38));
+            if ($kordivHps) {
+                $this->seedPesertaInternal($rapat2->rapat_id, $kordivHps, PesertaRapat::PERAN_PESERTA, PesertaRapat::STATUS_IZIN);
+            }
+            $this->seedPesertaInternal($rapat2->rapat_id, $stafDatin, PesertaRapat::PERAN_NOTULIS, PesertaRapat::STATUS_HADIR, $now->copy()->subMinutes(50));
+
+            NotulensiRapat::create([
+                'notulensi_id' => (string) Str::uuid(),
+                'rapat_id' => $rapat2->rapat_id,
+                'notulis_id' => $stafDatin->user_id,
+                'ringkasan_pembahasan' => "Rapat dibuka oleh Ketua Bawaslu Kota Cimahi pukul 13:35 WIB. Kordiv PP Datin memaparkan capaian pengawasan uji petik di Kecamatan Cimahi Utara, Cimahi Tengah, dan Cimahi Selatan yang telah mencapai 86% target sampel.\n\nKoordinator Sekretariat menyampaikan dukungan operasional dan jadwal penerbitan surat saran perbaikan administrasi.",
+                'keputusan_rapat' => "1. Menyelesaikan verifikasi silang daftar pemilih anomali di Kelurahan Cibabat dan Cipageran paling lambat H+3.\n2. Menerbitkan surat saran perbaikan resmi melalui Modul E-Surat Keluar kepada KPU Kota Cimahi.",
+                'catatan_tambahan' => 'Draft notulensi sedang disempurnakan sambil menunggu masukan akhir Divisi HPS.',
+                'status' => NotulensiRapat::STATUS_DRAFT,
+            ]);
+
+            RapatActionItem::create([
+                'id' => (string) Str::uuid(),
+                'rapat_id' => $rapat2->rapat_id,
+                'pic_user_id' => $stafDatin->user_id,
+                'uraian_tugas' => 'Kompilasi rekapitulasi uji petik data pemilih di 3 kecamatan dan unggah ke E-Arsip.',
+                'batas_waktu' => $now->copy()->addDays(3)->toDateString(),
+                'status' => RapatActionItem::STATUS_IN_PROGRESS,
+                'catatan_hasil' => 'Data Kecamatan Cimahi Utara dan Tengah sudah masuk; menunggu 2 kelurahan Cimahi Selatan.',
+            ]);
+
+            RapatActionItem::create([
+                'id' => (string) Str::uuid(),
+                'rapat_id' => $rapat2->rapat_id,
+                'pic_user_id' => $kordivDatin->user_id,
+                'uraian_tugas' => 'Menyusun konsep Surat Saran Perbaikan kepada KPU Kota Cimahi melalui Modul E-Surat Keluar.',
+                'batas_waktu' => $now->copy()->addDays(4)->toDateString(),
+                'status' => RapatActionItem::STATUS_TODO,
+            ]);
+        }
+
+        // 3. Rapat SELESAI tertaut ke Disposisi sm1 dengan Notulensi FINAL_TERVERIFIKASI (Auto-Arsip + QR SHA-256)
+        $judulRapat3 = 'Rapat Tindak Lanjut Sinkronisasi Data Pengawasan Bawaslu Provinsi Jawa Barat';
+        if (!AgendaRapat::where('judul_rapat', $judulRapat3)->exists()) {
+            $dispTerkait = DisposisiSurat::where('arsip_id', $sm1->id)
+                ->whereNotNull('parent_id')
+                ->first() ?? DisposisiSurat::where('arsip_id', $sm1->id)->first();
+
+            $tglRapat3 = $now->copy()->subDays(3);
+            $finalizedAt = $now->copy()->subDays(2);
+            $nomorNotulensi = 'NOT/001/BAWASLU-CMH/12/2026';
+
+            $rapat3 = AgendaRapat::create([
+                'rapat_id' => (string) Str::uuid(),
+                'disposisi_id' => $dispTerkait?->id,
+                'surat_undangan_id' => null,
+                'divisi_id' => $stafDatin->divisi_id,
+                'pembuat_id' => $kordivDatin->user_id,
+                'pimpinan_rapat_id' => $kordivDatin->user_id,
+                'notulis_id' => $stafDatin->user_id,
+                'judul_rapat' => $judulRapat3,
+                'nomor_undangan' => $sm1->no_surat,
+                'kategori_rapat' => AgendaRapat::KATEGORI_KOORDINASI_INTERNAL,
+                'sifat' => AgendaRapat::SIFAT_PENTING,
+                'tanggal_rapat' => $tglRapat3->toDateString(),
+                'waktu_mulai' => '10:00',
+                'waktu_selesai' => '11:45',
+                'lokasi' => 'Ruang Rapat Divisi PP Datin Lt. 1 Bawaslu Kota Cimahi',
+                'tautan_daring' => null,
+                'agenda_pembahasan' => "Menindaklanjuti disposisi surat {$sm1->no_surat} tentang sinkronisasi data pengawasan dan pelaporan sistem informasi ke Bawaslu Provinsi Jawa Barat.",
+                'status' => AgendaRapat::STATUS_SELESAI,
+                'created_at' => $tglRapat3->copy()->subHours(4),
+                'updated_at' => $finalizedAt,
+            ]);
+
+            $this->seedPesertaInternal($rapat3->rapat_id, $kordivDatin, PesertaRapat::PERAN_PIMPINAN, PesertaRapat::STATUS_HADIR, $tglRapat3);
+            $this->seedPesertaInternal($rapat3->rapat_id, $stafDatin, PesertaRapat::PERAN_NOTULIS, PesertaRapat::STATUS_HADIR, $tglRapat3);
+            $this->seedPesertaInternal($rapat3->rapat_id, $koorsek, PesertaRapat::PERAN_PESERTA, PesertaRapat::STATUS_HADIR, $tglRapat3);
+            if ($stafHps) {
+                $this->seedPesertaInternal($rapat3->rapat_id, $stafHps, PesertaRapat::PERAN_PESERTA, PesertaRapat::STATUS_HADIR, $tglRapat3);
+            }
+
+            RapatActionItem::create([
+                'id' => (string) Str::uuid(),
+                'rapat_id' => $rapat3->rapat_id,
+                'pic_user_id' => $stafDatin->user_id,
+                'uraian_tugas' => 'Mengunggah matriks sinkronisasi data pengawasan Kota Cimahi ke portal Bawaslu Provinsi Jawa Barat.',
+                'batas_waktu' => $tglRapat3->copy()->addDays(2)->toDateString(),
+                'status' => RapatActionItem::STATUS_DONE,
+                'catatan_hasil' => 'Sinkronisasi berhasil dilakukan 100% dan telah dikonfirmasi oleh admin provinsi.',
+                'completed_at' => $finalizedAt,
+            ]);
+
+            $notulensi3 = NotulensiRapat::create([
+                'notulensi_id' => (string) Str::uuid(),
+                'rapat_id' => $rapat3->rapat_id,
+                'notulis_id' => $stafDatin->user_id,
+                'ringkasan_pembahasan' => "Rapat dipimpin oleh Kordiv PP Datin sebagai tindak lanjut langsung atas disposisi surat Bawaslu Provinsi Jawa Barat nomor {$sm1->no_surat}.\n\nTim teknis memeriksa seluruh format tabel data hasil pengawasan triwulan berjalan, menyelaraskan struktur klasifikasi arsip Perbawaslu 11/2020, serta memvalidasi kesiapan kanal verifikasi QR-Code SHA-256.",
+                'keputusan_rapat' => "1. Menetapkan matriks final rekapitulasi data pengawasan Kota Cimahi untuk dikirimkan ke Bawaslu Provinsi Jawa Barat.\n2. Menerbitkan surat balasan resmi bernomor Perbawaslu dan melampirkan notulensi rapat terverifikasi QR sebagai bukti tindak lanjut disposisi.",
+                'catatan_tambahan' => 'Notulensi ini telah disahkan dan tersimpan otomatis di E-Arsip Bawaslu Kota Cimahi.',
+                'status' => NotulensiRapat::STATUS_FINAL_TERVERIFIKASI,
+                'finalized_at' => $finalizedAt,
+                'finalized_by_id' => $kordivDatin->user_id,
+            ]);
+
+            // Render PDF resmi Notulensi & Daftar Hadir lalu bubuhi segel QR-Code SHA-256
+            $rawNotPath = 'arsip/notulensi/demo_notulensi_001_raw.pdf';
+            $signedNotPath = 'arsip/signed/demo_notulensi_001_signed.pdf';
+            $qrTokenNot = self::DEMO_NOTULENSI_QR_TOKEN;
+
+            $rapat3->load(['divisi', 'pembuat', 'pimpinanRapat', 'notulis', 'peserta.user.divisi', 'notulensi.notulis', 'actionItems.pic', 'disposisi.arsip']);
+            if (class_exists(NotulensiPdfService::class)) {
+                $rawNotPdf = app(NotulensiPdfService::class)->renderOfficialPdf($rapat3, $notulensi3, $nomorNotulensi, $kordivDatin, $finalizedAt);
+            } else {
+                $rawNotPdf = $this->generateRealPdfBinary(
+                    'NOTULENSI & DAFTAR HADIR RAPAT - ' . $nomorNotulensi,
+                    "Judul Rapat: {$rapat3->judul_rapat}\nKeputusan:\n{$notulensi3->keputusan_rapat}"
+                );
+            }
+            Storage::disk('public')->put($rawNotPath, $rawNotPdf);
+
+            $arsipNot = Arsip::where('no_surat', $nomorNotulensi)->first();
+            if (!$arsipNot) {
+                $arsipNotPayload = [
+                    'id' => (string) Str::uuid(),
+                    'divisi_id' => $rapat3->divisi_id,
+                    'created_by' => $stafDatin->user_id,
+                    'no_surat' => $nomorNotulensi,
+                    'tgl_surat' => $tglRapat3->toDateString(),
+                    'perihal' => 'Notulensi Rapat: ' . $rapat3->judul_rapat,
+                    'kategori' => 'Notulensi Rapat',
+                    'klasifikasi' => 'Penting',
+                    'file_path' => $rawNotPath,
+                    'version' => 'v1.0',
+                    'is_locked' => true,
+                    'is_deleted' => false,
+                    'created_at' => $finalizedAt,
+                ];
+                if (Schema::hasColumn('arsip_dokumen', 'pengirim')) {
+                    $arsipNotPayload['pengirim'] = 'Bawaslu Kota Cimahi';
+                }
+                $arsipNot = Arsip::create($arsipNotPayload);
+            }
+
+            $frontendBase = rtrim((string) config('app.frontend_url', 'http://localhost:4200'), '/');
+            $verifyUrlNot = $frontendBase . '/verify-doc/' . $qrTokenNot;
+            $signedAtWibNot = $finalizedAt->copy()->timezone('Asia/Jakarta')->format('d/m/Y H:i:s') . ' WIB';
+
+            $stampNot = app(WatermarkService::class)->applyCryptographicQrStamp(
+                Storage::disk('public')->path($rawNotPath),
+                $verifyUrlNot,
+                [
+                    'no_surat' => $nomorNotulensi,
+                    'kategori' => 'Notulensi Rapat',
+                    'signed_by_name' => $kordivDatin->getDisplayName(),
+                    'signed_by_role' => $kordivDatin->role,
+                    'signed_at_wib' => $signedAtWibNot,
+                    'token' => $qrTokenNot,
+                ]
+            );
+            Storage::disk('public')->put($signedNotPath, $stampNot['pdf_binary']);
+
+            $arsipNot->update([
+                'file_path' => $rawNotPath,
+                'document_hash' => $stampNot['document_hash'],
+                'qr_verification_token' => $qrTokenNot,
+                'signed_at' => $finalizedAt,
+                'signed_by_id' => $kordivDatin->user_id,
+                'signed_file_url' => $signedNotPath,
+                'is_locked' => true,
+            ]);
+
+            QrVerifikasiDokumen::updateOrCreate(
+                ['qr_verification_token' => $qrTokenNot],
+                [
+                    'id' => (string) Str::uuid(),
+                    'arsip_id' => $arsipNot->id,
+                    'jenis_dokumen' => 'Notulensi Rapat',
+                    'document_hash' => $stampNot['document_hash'],
+                    'signed_file_path' => $signedNotPath,
+                    'signed_by_id' => $kordivDatin->user_id,
+                    'signed_at' => $finalizedAt,
+                    'verified_count' => 0,
+                    'is_active' => true,
+                    'metadata' => [
+                        'no_surat' => $nomorNotulensi,
+                        'perihal' => 'Notulensi Rapat: ' . $rapat3->judul_rapat,
+                        'tgl_surat' => $tglRapat3->toDateString(),
+                        'kategori' => 'Notulensi Rapat',
+                        'klasifikasi' => 'Penting',
+                        'pengirim' => 'Bawaslu Kota Cimahi',
+                        'divisi' => 'Divisi Penanganan Pelanggaran & Data Informasi',
+                        'rapat_id' => $rapat3->rapat_id,
+                    ],
+                ]
+            );
+
+            $notulensi3->update([
+                'arsip_id' => $arsipNot->id,
+                'signed_file_path' => $signedNotPath,
+            ]);
+
+            $this->ensureAuditLog(
+                $kordivDatin->user_id,
+                'FINALIZE_NOTULENSI_RAPAT',
+                'rapat:' . $rapat3->rapat_id,
+                sprintf('Finalisasi Notulensi Rapat "%s" & pengesahan QR SHA-256 (Token: %s)', $rapat3->judul_rapat, $qrTokenNot),
+                $finalizedAt
+            );
+        }
+    }
+
+    /**
+     * Helper menambahkan peserta internal rapat pada seeder demo.
+     */
+    protected function seedPesertaInternal(
+        string $rapatId,
+        User $user,
+        string $peran,
+        string $statusKehadiran,
+        ?Carbon $waktuHadir = null
+    ): void {
+        PesertaRapat::create([
+            'id' => (string) Str::uuid(),
+            'rapat_id' => $rapatId,
+            'user_id' => $user->user_id,
+            'jabatan_peserta' => $user->role,
+            'peran_rapat' => $peran,
+            'status_kehadiran' => $statusKehadiran,
+            'waktu_hadir' => $statusKehadiran === PesertaRapat::STATUS_HADIR ? ($waktuHadir ?? Carbon::now()) : null,
+        ]);
     }
 
     /**

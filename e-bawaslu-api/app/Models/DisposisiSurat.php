@@ -125,6 +125,12 @@ class DisposisiSurat extends Model
         return $this->hasMany(SuratKeluarDraft::class, 'disposisi_id', 'id')->orderBy('created_at', 'desc');
     }
 
+    // Relasi ke agenda rapat yang dijadwalkan sebagai tindak lanjut dari disposisi ini (Opsi 4)
+    public function agendaRapats(): HasMany
+    {
+        return $this->hasMany(AgendaRapat::class, 'disposisi_id', 'id')->orderBy('tanggal_rapat', 'desc');
+    }
+
     // Cek apakah disposisi bersifat rahasia (pembatasan akses ketat)
     public function isRahasia(): bool
     {
